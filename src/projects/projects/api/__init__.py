@@ -38,13 +38,13 @@ from commons.exceptions.api.errors import (
 from commons.utils.files import iterfile
 from commons.utils.images import ImageSizeFormat
 from commons.validators import B64UUID
+from commons.validators.fields.images import ImageField
 from permissions import (
     check_permissions,
 )
 from projects.projects import services as projects_services
 from projects.projects.api.validators import (
     CreateProjectValidator,
-    LogoField,
     UpdateProjectValidator,
 )
 from projects.projects.models import Project
@@ -82,7 +82,7 @@ async def create_project(
     request,
     workspace_id: Path[B64UUID],
     form: Form[CreateProjectValidator],
-    logo: File[(LogoField, {"max_length": settings.IMAGES.MAX_UPLOAD_FILE_SIZE})]
+    logo: File[(ImageField, {"max_length": settings.IMAGES.MAX_UPLOAD_FILE_SIZE})]
     | None = File(None),
 ) -> ProjectDetailSerializer:
     """
@@ -241,7 +241,7 @@ async def update_project(
     request,
     project_id: Path[B64UUID],
     form: Form[UpdateProjectValidator],
-    logo: File[(LogoField, {"max_length": settings.IMAGES.MAX_UPLOAD_FILE_SIZE})]
+    logo: File[(ImageField, {"max_length": settings.IMAGES.MAX_UPLOAD_FILE_SIZE})]
     | None = File(None),
 ) -> ProjectDetailSerializer:
     """
@@ -255,7 +255,7 @@ async def update_project(
     values = form.model_dump(exclude_unset=True)
     # if a file is present, we need to assign it
     # this is the only way to differentiate whether logo is None because it is unset or because it was removed
-    if "logo" in request.POST or request.FILES:
+    if "logo" in request.POST or "logo" in request.FILES:
         values["logo"] = logo
     return await projects_services.update_project(
         project=project, updated_by=request.user, values=values

@@ -858,7 +858,9 @@ async def test_update_user_ok(tqmanager):
         patch("users.services.users_repositories", autospec=True) as fake_users_repo,
     ):
         await services.update_user(
-            user=user, full_name=new_full_name, lang=new_lang, password=""
+            user=user,
+            password="",
+            values={"full_name": new_full_name, "lang": new_lang},
         )
 
         fake_users_repo.update_user.assert_awaited_once_with(

@@ -17,18 +17,21 @@
 #
 # You can contact BIRU at ask@biru.sh
 import logging
+import shutil
 from datetime import datetime
 from functools import partial
+from pathlib import Path
 from typing import TypedDict
 from uuid import UUID
 
 from asgiref.sync import iscoroutinefunction, sync_to_async
 from botocore.exceptions import ClientError
+from django.conf import settings
 from django.core.files import File
 from django.core.files.base import ContentFile
 from django.core.files.storage import FileSystemStorage, Storage
 from django.core.files.utils import validate_file_name
-from django.db import transaction
+from django.db import models, transaction
 from django.db.models.deletion import RestrictedError
 from django.http import HttpRequest
 from django.http.multipartparser import ChunkIter, LazyStream, MultiPartParser
@@ -42,10 +45,6 @@ from commons.storage.models import (
     S3PendingUploadData,
     StoragedObject,
     TusUpload,
-)
-from commons.utils.async_func import (
-    transaction_atomic_async,
-    transaction_on_commit_async,
 )
 from commons.utils.iterators import min_chunk_lazystream
 from configurations.utils import MEGABYTE
@@ -378,3 +377,26 @@ def delete_tus_upload(
                 except ClientError as e:
                     pass
         return True
+
+
+##########################################################
+# operation on model file fields
+##########################################################
+
+
+def delete_thumbnailed_file(
+    file_name: str, ModelClass: type[models.Model], file_field_name: str
+) -> None:
+    # we need to delete parent folder to also delete any created thumbnails
+    path = str(Path(file_name).parent)
+    storage = ModelClass._meta.get_field(file_field_name).storage
+
+    if isinstance(storage, S3Storage):
+        storage.bucket.objects.filter(Prefix=path).delete()
+    elif isinstance(storage, FileSystemStorage):
+        path = Path(settings.MEDIA_ROOT, path)
+        shutil.rmtree(str(path))
+    else:
+        raise ValueError(
+            "Deletion is only supported for S3Storage and FileSystemStorage"
+        )

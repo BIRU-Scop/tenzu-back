@@ -18,11 +18,13 @@
 # You can contact BIRU at ask@biru.sh
 
 import random
+from contextlib import ExitStack
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib.auth.hashers import make_password
 from faker import Faker
+from ninja import UploadedFile
 
 from base.sampledata import factories
 from commons.utils.async_func import transaction_atomic_async
@@ -51,7 +53,6 @@ random.seed(0)
 
 # Users
 NUM_USERS = 105
-PASSWORD = make_password("123123")
 
 ################################
 
@@ -132,36 +133,27 @@ async def load_test_data() -> None:
 
 
 async def _create_users() -> list[User]:
-    users = [await _create_user(index=i + 1, save=False) for i in range(NUM_USERS)]
-    await User.objects.abulk_create(users)
+    avatar_choices = list(factories.USER_AVATARS_DIR.iterdir())
+    with ExitStack() as stack:
+        # Don't do the following outside one-off script, files might not be closed correctly in case of error
+        avatar_files = [
+            stack.enter_context(avatar.open("rb")) for avatar in avatar_choices
+        ]
+        users = [
+            await factories.create_user(
+                username=f"{i + 1}user",
+                save=False,
+                avatar_file=UploadedFile(file=random.choice(avatar_files)),
+            )
+            for i in range(NUM_USERS)
+        ]
+        await User.objects.abulk_create(users)
     return [
         u
         async for u in User.objects.all()
         .exclude(username="admin")
         .order_by("date_joined")
     ]
-
-
-async def _create_user(index: int, save: bool = True) -> User:
-    username = f"{index}user"
-    email = f"{username}@tenzu.demo"
-    full_name = fake.name()
-    color = fake.random_int(min=1, max=NUM_COLORS)
-    acceptance_date = aware_utcnow() if settings.REQUIRED_TERMS else None
-    user = User(
-        username=username,
-        email=email,
-        full_name=full_name,
-        color=color,
-        is_active=True,
-        date_verification=aware_utcnow(),
-        password=PASSWORD,
-        accepted_terms_of_service=acceptance_date,
-        accepted_privacy_policy=acceptance_date,
-    )
-    if save:
-        await sync_to_async(user.save)()
-    return user
 
 
 ################################
@@ -253,10 +245,10 @@ async def _create_project_with_several_roles(
 
 
 async def _create_project_membership_scenario() -> None:
-    user1000 = await _create_user(1000)
-    user1001 = await _create_user(1001)
-    user1002 = await _create_user(1002)
-    user1003 = await _create_user(1003)  # noqa: F841
+    user1000 = await factories.create_user("1000user")
+    user1001 = await factories.create_user("1001user")
+    user1002 = await factories.create_user("1002user")
+    user1003 = await factories.create_user("1003user")  # noqa: F841
 
     # workspace: user1000 ws-member, user1001 ws-member
     workspace = await factories.create_workspace(
@@ -646,9 +638,9 @@ async def _create_project_membership_scenario() -> None:
 
 
 async def _create_scenario_with_invitations() -> None:
-    user900 = await _create_user(900)
-    user901 = await _create_user(901)
-    user902 = await _create_user(902)
+    user900 = await factories.create_user("900user")
+    user901 = await factories.create_user("901user")
+    user902 = await factories.create_user("902user")
 
     # user900 is member of several workspaces
     ws1 = (
@@ -785,7 +777,7 @@ async def _create_scenario_with_invitations() -> None:
 
 async def _create_scenario_for_searches() -> None:
     # some users
-    user800 = await _create_user(800)
+    user800 = await factories.create_user("800user")
     elettescar = await factories.create_user(
         username="elettescar", full_name="Martina Eaton"
     )

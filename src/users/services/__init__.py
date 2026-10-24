@@ -17,11 +17,14 @@
 #
 # You can contact BIRU at ask@biru.sh
 import logging
+from typing import Any
 from uuid import UUID
 
 from allauth.account.models import EmailAddress
 from asgiref.sync import sync_to_async
 from django.conf import settings
+from django.db.models.fields.files import FieldFile
+from easy_thumbnails.files import ThumbnailFile
 
 from auth import services as auth_services
 from base.api.pagination import Pagination
@@ -30,6 +33,7 @@ from commons.utils.async_func import (
     transaction_on_commit_async,
 )
 from commons.utils.colors import generate_random_color
+from commons.utils.images import ImageSizeFormat, get_thumbnail
 from emails.emails import Emails
 from emails.tasks import send_email
 from memberships.services import exceptions as invitations_ex
@@ -47,6 +51,7 @@ from projects.projects import services as projects_services
 from projects.projects.models import Project
 from users import events as users_events
 from users import repositories as users_repositories
+from users import tasks as users_tasks
 from users.models import User
 from users.serializers import UserDeleteInfoSerializer, VerificationInfoSerializer
 from users.services import exceptions as ex
@@ -130,6 +135,20 @@ async def create_user(
         )
 
     return user
+
+
+#####################################################################
+# get user
+#####################################################################
+
+
+async def get_user(user_id: UUID) -> User:
+    return await users_repositories.get_user(
+        filters={
+            settings.NINJA_JWT["USER_ID_FIELD"]: user_id,
+            "is_active": True,
+        }
+    )
 
 
 #####################################################################
@@ -337,13 +356,36 @@ async def list_paginated_users_by_text(
 #####################################################################
 
 
-async def update_user(user: User, full_name: str, lang: str, password: str) -> User:
+async def update_user(user: User, password: str | None, values: dict[str, Any]) -> User:
+    updated_user = await _update_user(user=user, password=password, values=values)
+    # await projects_events.emit_event_when_project_is_updated(
+    #     project_detail=project_detail, updated_by=updated_by
+    # )
+    # TODO emit event
+    return updated_user
+
+
+@transaction_atomic_async()
+async def _update_user(
+    user: User, password: str | None, values: dict[str, Any]
+) -> User:
     if password:
         user.set_password(password)
+    file_to_delete = None
+    if "avatar" in values:
+        values["avatar"] = values.get("avatar") or None
+
+        # Mark a file to-delete
+        if user.avatar:
+            file_to_delete = user.avatar.name
     updated_user = await users_repositories.update_user(
         user=user,
-        values={"full_name": full_name, "lang": lang},
+        values=values,
     )
+
+    # Delete old file if it existed
+    if file_to_delete:
+        await users_tasks.delete_old_avatar.defer_async(file_name=file_to_delete)
     return updated_user
 
 
@@ -367,6 +409,11 @@ async def delete_user(user: User) -> bool:
         raise MembershipIsTheOnlyOwnerError(
             "Can't delete a user when they are still the only owner of some projects"
         )
+
+    # Mark the file to delete
+    file_to_delete = None
+    if user.avatar:
+        file_to_delete = user.avatar.name
 
     # delete projects where the user is the only pj member
     # (all members, invitations, pj-roles, stories, comments, etc
@@ -439,6 +486,11 @@ async def delete_user(user: User) -> bool:
     deleted_user = await users_repositories.delete_user(user)
 
     if deleted_user > 0:
+        # Delete old file if existed
+        if file_to_delete:
+            await users_tasks.delete_old_avatar.defer_async(file_name=file_to_delete)
+
+        # Emit event
         await transaction_on_commit_async(users_events.emit_event_when_user_is_deleted)(
             user=user
         )
@@ -553,6 +605,22 @@ async def reset_password(token: str, password: str) -> User:
 #####################################################################
 # misc
 #####################################################################
+
+
+async def get_avatar(
+    user: User, format: ImageSizeFormat
+) -> FieldFile | ThumbnailFile | None:
+    match format:
+        case "small":
+            return await get_thumbnail(
+                user.avatar, settings.IMAGES.THUMBNAIL_FORMAT_SMALL
+            )
+        case "large":
+            return await get_thumbnail(
+                user.avatar, settings.IMAGES.THUMBNAIL_FORMAT_LARGE
+            )
+        case "original":
+            return user.avatar
 
 
 def clean_expired_users() -> None:
