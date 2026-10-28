@@ -358,10 +358,7 @@ async def list_paginated_users_by_text(
 
 async def update_user(user: User, password: str | None, values: dict[str, Any]) -> User:
     updated_user = await _update_user(user=user, password=password, values=values)
-    # await projects_events.emit_event_when_project_is_updated(
-    #     project_detail=project_detail, updated_by=updated_by
-    # )
-    # TODO emit event
+    await users_events.emit_event_when_user_is_updated(user=updated_user)
     return updated_user
 
 
