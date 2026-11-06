@@ -17,14 +17,9 @@
 #
 # You can contact BIRU at ask@biru.sh
 
-from urllib.parse import urljoin
-from uuid import UUID
-
-from django.conf import settings
-from django.urls import reverse_lazy
 
 from base.serializers import BaseSchema, FileField
-from commons.utils.uuid import encode_uuid_to_b64str
+from base.serializers.fields import build_file_url
 
 
 class UserAvatarBaseSerializer(BaseSchema):
@@ -44,17 +39,10 @@ class UserAvatarBaseSerializer(BaseSchema):
             obj_mod = obj.modified_at
         if not avatar:
             return avatar
-        return urljoin(
-            str(settings.BACKEND_URL),
-            str(
-                reverse_lazy(
-                    f"api-{settings.API_VERSION}:user.get.avatar",
-                    kwargs={
-                        "user_id": encode_uuid_to_b64str(obj_id)
-                        if isinstance(obj_id, UUID)
-                        else obj_id,
-                    },
-                    query={"last_mod": obj_mod.timestamp() if obj_mod else ""},
-                )
-            ),
+        return build_file_url(
+            url_name="user.get.avatar",
+            id_kwarg="user_id",
+            obj_id=obj_id,
+            use_with_cache=True,
+            modified_at=obj_mod,
         )
