@@ -16,7 +16,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
-
+import asyncio
 from typing import Iterable
 from uuid import UUID
 
@@ -42,8 +42,8 @@ async def emit_event_when_project_invitations_are_created(
     project: Project, invitations: Iterable[ProjectInvitation]
 ) -> None:
     # Publish event on every user channel
-    for invitation in filter(lambda i: i.user, invitations):
-        await events_manager.publish_on_user_channel(
+    publications = [
+        events_manager.publish_on_user_channel(
             user=invitation.user,  # type: ignore[arg-type]
             type=CREATE_PROJECT_INVITATION,
             content=ProjectInvitationContent(
@@ -53,19 +53,25 @@ async def emit_event_when_project_invitations_are_created(
                 self_recipient=True,
             ),
         )
+        for invitation in filter(lambda i: i.user, invitations)
+    ]
 
     # Publish on the project channel
     if invitations:
-        await events_manager.publish_on_project_channel(
-            project=project,
-            type=CREATE_PROJECT_INVITATION,
-            content=ProjectInvitationContent(
-                user_id=None,
-                workspace_id=project.workspace_id,
-                project_id=project.id,
-                self_recipient=False,
-            ),
+        publications.append(
+            events_manager.publish_on_project_channel(
+                project=project,
+                type=CREATE_PROJECT_INVITATION,
+                content=ProjectInvitationContent(
+                    user_id=None,
+                    workspace_id=project.workspace_id,
+                    project_id=project.id,
+                    self_recipient=False,
+                ),
+            )
         )
+
+    await asyncio.gather(*publications)
 
 
 async def emit_event_when_project_invitation_is_updated(
@@ -97,8 +103,12 @@ async def emit_event_when_project_invitation_is_updated(
 async def emit_event_when_project_invitations_are_updated(
     invitations: list[ProjectInvitation],
 ) -> None:
-    for invitation in invitations:
-        await emit_event_when_project_invitation_is_updated(invitation)
+    await asyncio.gather(
+        *(
+            emit_event_when_project_invitation_is_updated(invitation)
+            for invitation in invitations
+        )
+    )
 
 
 async def emit_event_when_project_invitation_is_accepted(

@@ -16,6 +16,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
+import asyncio
 
 from events import events_manager
 from memberships import repositories as memberships_repositories
@@ -38,24 +39,32 @@ async def emit_event_when_user_is_deleted(user: User) -> None:
 
 async def emit_event_when_user_is_updated(user: User) -> None:
     content = UpdateUserContent(user=user)
-    await events_manager.publish_on_user_channel(
-        user=user,
-        type=UPDATE_USER,
-        content=content,
-    )
+    publications = [
+        events_manager.publish_on_user_channel(
+            user=user,
+            type=UPDATE_USER,
+            content=content,
+        )
+    ]
     for ws_membership in await memberships_repositories.list_memberships(
         WorkspaceMembership, filters={"user_id": user.id}, order_by=[]
     ):
-        await events_manager.publish_on_workspace_channel(
-            workspace=ws_membership.workspace_id,
-            type=UPDATE_USER,
-            content=content,
+        publications.append(
+            events_manager.publish_on_workspace_channel(
+                workspace=ws_membership.workspace_id,
+                type=UPDATE_USER,
+                content=content,
+            )
         )
     for pj_membership in await memberships_repositories.list_memberships(
         ProjectMembership, filters={"user_id": user.id}, order_by=[]
     ):
-        await events_manager.publish_on_project_channel(
-            project=pj_membership.project_id,
-            type=UPDATE_USER,
-            content=content,
+        publications.append(
+            events_manager.publish_on_project_channel(
+                project=pj_membership.project_id,
+                type=UPDATE_USER,
+                content=content,
+            )
         )
+
+    await asyncio.gather(*publications)

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -16,6 +16,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
+import asyncio
 
 from events import events_manager
 from notifications.events.content import (
@@ -32,14 +33,18 @@ READ_NOTIFICATIONS = "notifications.read"
 async def emit_event_when_notifications_are_created(
     notifications: list[Notification],
 ) -> None:
-    for notification in notifications:
-        await events_manager.publish_on_user_channel(
-            user=notification.owner_id,
-            type=CREATE_NOTIFICATION,
-            content=CreateNotificationContent(
-                notification=notification,
-            ),
+    await asyncio.gather(
+        *(
+            events_manager.publish_on_user_channel(
+                user=notification.owner_id,
+                type=CREATE_NOTIFICATION,
+                content=CreateNotificationContent(
+                    notification=notification,
+                ),
+            )
+            for notification in notifications
         )
+    )
 
 
 async def emit_event_when_notifications_are_read(
