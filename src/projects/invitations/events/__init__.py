@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -81,9 +81,9 @@ async def emit_event_when_project_invitation_is_updated(
             self_recipient=False,
         ),
     )
-    if invitation.user:
+    if invitation.user_id:
         await events_manager.publish_on_user_channel(
-            user=invitation.user,
+            user=invitation.user_id,
             type=UPDATE_PROJECT_INVITATION,
             content=ProjectInvitationContent(
                 user_id=invitation.user_id,

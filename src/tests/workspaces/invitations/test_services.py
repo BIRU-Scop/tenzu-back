@@ -418,8 +418,8 @@ async def test_list_workspace_invitations():
             filters={
                 "workspace_id": invitation.workspace.id,
             },
-            select_related=["user", "workspace"],
-            order_by=["user__full_name", "email"],
+            select_related=["workspace"],
+            order_by=["email"],
             order_priorities={"status": InvitationStatus.PENDING},
         )
         assert invitations == [invitation]

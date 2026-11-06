@@ -172,12 +172,7 @@ InvitationSelectRelated = (
     ProjectInvitationSelectRelated | WorkspaceInvitationSelectRelated
 )
 
-InvitationOrderBy = list[
-    Literal[
-        "user__full_name",
-        "email",
-    ]
-]
+InvitationOrderBy = list[Literal["email",]]
 TI = TypeVar("TI", bound=Invitation)
 
 ##########################################################
