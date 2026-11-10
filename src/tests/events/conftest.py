@@ -15,13 +15,61 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
-
+import logging
+from collections.abc import AsyncIterator
 from unittest.mock import patch
 
 import pytest
+from channels.testing import WebsocketCommunicator
+from django.test import override_settings
+
+from tests.events.collaboration_helper import connected_writer
+
+FLUSH_DELAY_SECONDS = 0.05
+FLUSH_MAX_WAIT_SECONDS = 0.2
+LONG_FLUSH_DELAY_SECONDS = 10
 
 
 @pytest.fixture(autouse=True)
 def no_old_connections_cleanup():
     with patch("channels.db.close_old_connections"):
         yield
+
+
+@pytest.fixture(autouse=True)
+def short_flush_delays():
+    with override_settings(
+        EVENTS_COLLABORATION_FLUSH_DELAY=FLUSH_DELAY_SECONDS,
+        EVENTS_COLLABORATION_FLUSH_MAX_WAIT=FLUSH_MAX_WAIT_SECONDS,
+    ):
+        yield
+
+
+@pytest.fixture
+def long_flush_delays():
+    with override_settings(
+        EVENTS_COLLABORATION_FLUSH_DELAY=LONG_FLUSH_DELAY_SECONDS,
+        EVENTS_COLLABORATION_FLUSH_MAX_WAIT=LONG_FLUSH_DELAY_SECONDS,
+    ):
+        yield
+
+
+@pytest.fixture
+def expired_permission_ttl():
+    with override_settings(EVENTS_COLLABORATION_PERMISSION_TTL=0):
+        yield
+
+
+@pytest.fixture
+def collaboration_caplog(caplog):
+    logger = logging.getLogger("events.consumers.collaboration")
+    logger.addHandler(caplog.handler)
+    caplog.set_level(logging.INFO, logger=logger.name)
+    yield caplog
+    logger.removeHandler(caplog.handler)
+
+
+@pytest.fixture
+async def writer(story) -> AsyncIterator[WebsocketCommunicator]:
+    async with connected_writer(story) as writer:
+        yield writer

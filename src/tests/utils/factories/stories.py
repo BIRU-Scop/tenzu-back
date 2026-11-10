@@ -21,6 +21,7 @@ import uuid
 from asgiref.sync import sync_to_async
 
 from ..utils import set_prefetched_qs_cache
+from ..yjs import EMPTY_UPDATE
 from .base import Factory, factory
 
 ####################################################
@@ -111,3 +112,47 @@ def create_story(**kwargs):
 
 def build_story(**kwargs):
     return StoryFactory.build(**kwargs)
+
+
+####################################################
+# StoryDescriptionDocument
+####################################################
+
+
+class StoryDescriptionDocumentFactory(Factory):
+    story = factory.SubFactory("tests.utils.factories.StoryFactory")
+    checkpoint = b""
+
+    class Meta:
+        model = "stories.StoryDescriptionDocument"
+
+
+@sync_to_async
+def create_story_description_document(**kwargs):
+    return StoryDescriptionDocumentFactory.create(**kwargs)
+
+
+def build_story_description_document(**kwargs):
+    return StoryDescriptionDocumentFactory.build(**kwargs)
+
+
+####################################################
+# StoryDescriptionUpdate
+####################################################
+
+
+class StoryDescriptionUpdateFactory(Factory):
+    story = factory.SubFactory("tests.utils.factories.StoryFactory")
+    update = EMPTY_UPDATE
+
+    class Meta:
+        model = "stories.StoryDescriptionUpdate"
+
+
+@sync_to_async
+def create_story_description_update(**kwargs):
+    return StoryDescriptionUpdateFactory.create(**kwargs)
+
+
+def build_story_description_update(**kwargs):
+    return StoryDescriptionUpdateFactory.build(**kwargs)

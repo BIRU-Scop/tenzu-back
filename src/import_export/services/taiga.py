@@ -74,7 +74,7 @@ from projects.projects.repositories import ProjectTemplateModel
 from stories.assignments import repositories as story_assignments_repositories
 from stories.assignments.models import StoryAssignment
 from stories.stories import repositories as stories_repositories
-from stories.stories.models import Story
+from stories.stories.models import Story, StoryDescriptionDocument
 from stories.stories.services.blocknote import (
     BlockNoteConverter,
     BlockNoteEmptyOutputError,
@@ -545,6 +545,7 @@ async def do_import_taiga_stories(
     total_stories = len(taiga_project.user_stories)
     current_percentage = project_importation.extra_data.get("progress_percentage", 0)
     stories_to_create: list[Story] = []
+    documents_to_create: list[StoryDescriptionDocument] = []
     assignments_to_create: list[StoryAssignment] = []
     attachments_to_create: list[Attachment] = []
     comments_to_create: list[Comment] = []
@@ -552,6 +553,7 @@ async def do_import_taiga_stories(
     attachment_warnings: list[notifications.WarningFileTooBig] = []
     all_to_create = (
         stories_to_create,
+        documents_to_create,
         assignments_to_create,
         attachments_to_create,
         comments_to_create,
@@ -596,6 +598,7 @@ async def do_import_taiga_stories(
                         status_id=status_id,
                         project_story_tags=project_story_tags,
                         stories_to_create=stories_to_create,
+                        documents_to_create=documents_to_create,
                         assignments_to_create=assignments_to_create,
                         attachments_to_create=attachments_to_create,
                         tag_assignments_to_create=tag_assignments_to_create,
@@ -611,6 +614,7 @@ async def do_import_taiga_stories(
                 await bulk_create_all(
                     project_importation=project_importation,
                     stories_to_create=stories_to_create,
+                    documents_to_create=documents_to_create,
                     assignments_to_create=assignments_to_create,
                     attachments_to_create=attachments_to_create,
                     comments_to_create=comments_to_create,
@@ -680,6 +684,7 @@ async def do_import_taiga_single_story(
     status_id: UUID,
     project_story_tags: dict[str, StoryTag],
     stories_to_create: list[Story],
+    documents_to_create: list[StoryDescriptionDocument],
     assignments_to_create: list[StoryAssignment],
     attachments_to_create: list[Attachment],
     comments_to_create: list[Comment],
@@ -713,7 +718,6 @@ async def do_import_taiga_single_story(
     story = Story(
         title=taiga_story.subject,
         description=block_data,
-        description_binary=binary_data,
         project_id=project_importation.project_id,
         workflow_id=workflow_id,
         status_id=status_id,
@@ -731,6 +735,10 @@ async def do_import_taiga_single_story(
             )
         )
     stories_to_create.append(story)
+    if binary_data:
+        documents_to_create.append(
+            StoryDescriptionDocument(story=story, checkpoint=binary_data)
+        )
     if project_importation.created_by.email in assigned_users:
         assignments_to_create.append(
             StoryAssignment(story=story, user=project_importation.created_by)
@@ -792,6 +800,7 @@ async def do_import_taiga_single_story(
 async def bulk_create_all(
     project_importation: ProjectImportation,
     stories_to_create: list[Story],
+    documents_to_create: list[StoryDescriptionDocument],
     assignments_to_create: list[StoryAssignment],
     attachments_to_create: list[Attachment],
     comments_to_create: list[Comment],
@@ -804,6 +813,10 @@ async def bulk_create_all(
         await stories_repositories.bulk_create_stories(
             project_importation.project_id,
             stories_to_create,
+        )
+    if documents_to_create:
+        await stories_repositories.bulk_create_story_description_documents(
+            documents_to_create
         )
     if assignments_to_create:
         await story_assignments_repositories.bulk_create_story_assignments(

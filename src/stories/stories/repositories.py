@@ -24,14 +24,20 @@ from uuid import UUID
 from asgiref.sync import sync_to_async
 from django.contrib.postgres.aggregates import ArrayAgg
 from django.contrib.postgres.fields import ArrayField
+from django.db import IntegrityError, connection, transaction
 from django.db.models import OuterRef, Q, QuerySet, Subquery, UUIDField, Value
 from django.db.models.functions import Coalesce
+from psycopg import errors as pg_errors
 
 from base.occ import repositories as occ_repositories
 from base.repositories import neighbors as neighbors_repositories
 from base.repositories.neighbors import Neighbor
 from projects.references import get_multiple_new_project_reference_ids
-from stories.stories.models import Story
+from stories.stories.models import (
+    Story,
+    StoryDescriptionDocument,
+    StoryDescriptionUpdate,
+)
 from stories.tags.models import StoryTagAssignment
 
 ##########################################################
@@ -141,7 +147,7 @@ def list_stories_qs(
         Story.objects.all()
         .filter(**filters)
         .exclude(**excludes)
-        .defer("description_binary", "description")
+        .defer("description")
         .select_related(*select_related)
     )
     if order_by is not None:
@@ -174,7 +180,7 @@ async def get_story(
         Story.objects.all()
         .filter(ref=ref, **filters)
         .select_related(*select_related)
-        .defer("description_binary", "description")
+        .defer("description")
         .annotate(**annotations)
     )
     return await qs.aget()
@@ -231,7 +237,7 @@ async def list_story_neighbors(
         Story.objects.all()
         .filter(**filters)
         .exclude(**excludes)
-        .defer("description_binary", "description")
+        .defer("description")
         .order_by("status", "order")
     )
 
@@ -248,7 +254,7 @@ async def list_stories_to_reorder(
         Story.objects.all()
         .filter(ref__in=ref__in, **filters)
         .select_related("project")
-        .defer("description_binary", "description")
+        .defer("description")
         .annotate(assignee_ids=ASSIGNEE_IDS_ANNOTATION)
     )
 
@@ -263,3 +269,83 @@ async def bulk_update_workflow_to_stories(
     await Story.objects.filter(
         status_id__in=statuses_ids, workflow_id=old_workflow_id
     ).aupdate(workflow_id=new_workflow_id)
+
+
+##########################################################
+# story description document and update log (async, consumer and import)
+##########################################################
+
+
+async def get_story_description_document(
+    story_id: UUID,
+) -> StoryDescriptionDocument | None:
+    return await StoryDescriptionDocument.objects.filter(story_id=story_id).afirst()
+
+
+async def bulk_create_story_description_documents(
+    documents: list[StoryDescriptionDocument],
+) -> list[StoryDescriptionDocument]:
+    return await StoryDescriptionDocument.objects.abulk_create(documents)
+
+
+async def create_story_description_update(
+    story_id: UUID, update: bytes
+) -> StoryDescriptionUpdate:
+    return await StoryDescriptionUpdate.objects.acreate(
+        story_id=story_id, update=update
+    )
+
+
+async def list_story_description_updates(
+    story_id: UUID,
+) -> list[StoryDescriptionUpdate]:
+    qs = StoryDescriptionUpdate.objects.filter(story_id=story_id).order_by("id")
+    return [row async for row in qs]
+
+
+async def count_story_description_updates(story_id: UUID) -> int:
+    return await StoryDescriptionUpdate.objects.filter(story_id=story_id).acount()
+
+
+##########################################################
+# story description document and updates (sync, compaction)
+##########################################################
+
+
+def _is_story_foreign_key_violation(error: IntegrityError) -> bool:
+    return isinstance(error.__cause__, pg_errors.ForeignKeyViolation)
+
+
+def get_or_create_story_description_document_for_update(
+    story_id: UUID,
+) -> StoryDescriptionDocument | None:
+    try:
+        with transaction.atomic():
+            document, created = (
+                StoryDescriptionDocument.objects.select_for_update().get_or_create(story_id=story_id)
+            )
+            if created:
+                connection.check_constraints()
+    except IntegrityError as e:
+        if _is_story_foreign_key_violation(e):
+            return None
+        raise
+    else:
+        return document
+
+
+def list_story_description_updates_sync(story_id: UUID) -> list[StoryDescriptionUpdate]:
+    return list(StoryDescriptionUpdate.objects.filter(story_id=story_id).order_by("id"))
+
+
+def update_story_description_document_checkpoint(
+    story_id: UUID, checkpoint: bytes
+) -> int:
+    return StoryDescriptionDocument.objects.filter(story_id=story_id).update(
+        checkpoint=checkpoint
+    )
+
+
+def delete_story_description_updates(ids: list[int]) -> int:
+    count, _ = StoryDescriptionUpdate.objects.filter(id__in=ids).delete()
+    return count

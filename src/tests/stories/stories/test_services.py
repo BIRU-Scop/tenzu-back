@@ -22,12 +22,18 @@ from unittest.mock import patch
 
 import pytest
 from asgiref.sync import sync_to_async
+from django.conf import settings
+from django.db import IntegrityError
+from psycopg import errors as pg_errors
 
 from base.repositories.neighbors import Neighbor
 from stories.stories import repositories, services
+from stories.stories import tasks as stories_tasks
 from stories.stories.services import exceptions as ex
 from tests.utils import factories as f
 from tests.utils.bad_params import NOT_EXISTING_UUID
+from tests.utils.utils import patch_db_transaction
+from tests.utils.yjs import EMPTY_UPDATE
 from workflows.models import Workflow, WorkflowStatus
 from workflows.serializers import WorkflowSerializer
 from workflows.serializers.nested import WorkflowStatusNestedSerializer
@@ -1629,6 +1635,115 @@ async def test_get_latest_story_order(project_template):
 
     assert await services.get_latest_story_order(status_1.id) == story1.order
     assert await services.get_latest_story_order(status_2.id) == story3.order
+
+
+#######################################################
+# get_story_description_doc
+#######################################################
+
+
+async def test_update_is_read_before_checkpoint():
+    story = f.build_story()
+
+    with patch(
+        "stories.stories.services.stories_repositories", autospec=True
+    ) as fake_stories_repo:
+        fake_stories_repo.list_story_description_updates.return_value = []
+        fake_stories_repo.get_story_description_document.return_value = None
+
+        await services.get_story_description_doc(story=story)
+
+        assert [name for name, _, _ in fake_stories_repo.mock_calls] == [
+            "list_story_description_updates",
+            "get_story_description_document",
+        ]
+
+
+#######################################################
+# append_story_description_update
+#######################################################
+
+
+async def test_no_compaction_at_threshold(
+    tqmanager,
+):
+    story = f.build_story()
+    row = f.build_story_description_update(story=story)
+
+    with (
+        patch_db_transaction(),
+        patch(
+            "stories.stories.services.stories_repositories", autospec=True
+        ) as fake_stories_repo,
+    ):
+        fake_stories_repo.create_story_description_update.return_value = row
+        fake_stories_repo.count_story_description_updates.return_value = (
+            settings.EVENTS_COLLABORATION_COMPACTION_THRESHOLD
+        )
+
+        await services.append_story_description_update(story=story, update=row.update)
+
+        assert tqmanager.pending_jobs == []
+
+
+async def test_one_compaction_above_threshold(
+    tqmanager,
+):
+    story = f.build_story()
+    row = f.build_story_description_update(story=story)
+
+    with (
+        patch_db_transaction(),
+        patch(
+            "stories.stories.services.stories_repositories", autospec=True
+        ) as fake_stories_repo,
+    ):
+        fake_stories_repo.create_story_description_update.return_value = row
+        fake_stories_repo.count_story_description_updates.return_value = (
+            settings.EVENTS_COLLABORATION_COMPACTION_THRESHOLD + 1
+        )
+
+        await services.append_story_description_update(story=story, update=row.update)
+
+        assert [
+            (job["task_name"], job["queueing_lock"], job["lock"], job["args"])
+            for job in tqmanager.pending_jobs
+        ] == [
+            (
+                "stories.stories.tasks.compact_story_description_document",
+                f"compact-story-description-document-{story.b64id}",
+                f"compact-story-description-document-{story.b64id}",
+                {"story_id": story.b64id},
+            )
+        ]
+
+
+async def test_update_is_written_when_compaction_already_scheduled(
+    tqmanager,
+):
+    story = f.build_story()
+    row = f.build_story_description_update(story=story)
+    lock_key = f"compact-story-description-document-{story.b64id}"
+    await stories_tasks.compact_story_description_document.configure(
+        queueing_lock=lock_key, lock=lock_key
+    ).defer_async(story_id=story.b64id)
+
+    with (
+        patch_db_transaction(),
+        patch(
+            "stories.stories.services.stories_repositories", autospec=True
+        ) as fake_stories_repo,
+    ):
+        fake_stories_repo.create_story_description_update.return_value = row
+        fake_stories_repo.count_story_description_updates.return_value = (
+            settings.EVENTS_COLLABORATION_COMPACTION_THRESHOLD + 1
+        )
+
+        created = await services.append_story_description_update(
+            story=story, update=row.update
+        )
+
+        assert (created, len(tqmanager.pending_jobs)) == (row, 1)
 
 
 #######################################################

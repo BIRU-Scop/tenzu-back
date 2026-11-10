@@ -18,10 +18,12 @@
 # You can contact BIRU at ask@biru.sh
 
 from django.db import models
+from django.db.models import Q
 
 from attachments.mixins import RelatedAttachmentsMixin
-from base.db.models import BaseDBModel
+from base.db.models import BaseDBManager, BaseDBModel
 from base.db.models.mixins import (
+    CreatedAtMetaInfoMixin,
     CreatedMetaInfoMixin,
     DescriptionUpdatedMetaInfoMixin,
     TitleUpdatedMetaInfoMixin,
@@ -47,7 +49,6 @@ class Story(
         max_length=500, null=False, blank=False, verbose_name="title"
     )
     description = models.TextField(null=True, blank=True, verbose_name="description")
-    description_binary = models.BinaryField(null=True, blank=True)
     project = models.ForeignKey(
         "projects.Project",
         null=False,
@@ -99,3 +100,54 @@ class Story(
 
     def __repr__(self) -> str:
         return f"<Story #{self.ref}>"
+
+
+class StoryDescriptionDocument(models.Model):
+    objects = BaseDBManager()
+
+    story = models.OneToOneField(
+        "stories.Story",
+        primary_key=True,
+        on_delete=models.CASCADE,
+        related_name="description_document",
+        verbose_name="story",
+    )
+    checkpoint = models.BinaryField(default=b"", verbose_name="checkpoint")
+
+    class Meta:
+        verbose_name = "story description document"
+        verbose_name_plural = "story description documents"
+
+    def __str__(self) -> str:
+        return f"description document of story {self.story_id}"
+
+    def __repr__(self) -> str:
+        return f"<StoryDescriptionDocument {self.story_id}>"
+
+
+class StoryDescriptionUpdate(CreatedAtMetaInfoMixin, models.Model):
+    objects = BaseDBManager()
+
+    story = models.ForeignKey(
+        "stories.Story",
+        on_delete=models.CASCADE,
+        related_name="description_updates",
+        verbose_name="story",
+    )
+    update = models.BinaryField(verbose_name="update")
+
+    class Meta:
+        verbose_name = "story description update"
+        verbose_name_plural = "story description updates"
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(update=b""),
+                name="%(app_label)s_%(class)s_update_not_empty",
+            ),
+        ]
+
+    def __str__(self) -> str:
+        return f"description update {self.id} of story {self.story_id}"
+
+    def __repr__(self) -> str:
+        return f"<StoryDescriptionUpdate {self.id}>"

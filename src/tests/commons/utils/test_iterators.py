@@ -20,7 +20,7 @@ from io import BytesIO
 
 from django.http.multipartparser import ChunkIter, LazyStream
 
-from commons.utils.iterators import min_chunk_lazystream, split_by_n
+from commons.utils.iterators import abatched, min_chunk_lazystream, split_by_n
 
 
 def test_split_by_n():
@@ -39,3 +39,14 @@ def test_min_chunk_lazystream():
     assert [x for x in min_chunk_lazystream(stream, 1)] == [b"abc", b"def", b"g"]
     stream = LazyStream(ChunkIter(BytesIO(b"abcdef"), 3))
     assert [x for x in min_chunk_lazystream(stream, 2)] == [b"abc", b"def"]
+
+
+async def test_abatched():
+    async def async_range(start, end):
+        for i in range(start, end):
+            yield i
+
+    assert [v async for v in abatched(async_range(0, 6), 2)] == [[0, 1], [2, 3], [4, 5]]
+    assert [v async for v in abatched(async_range(0, 5), 2)] == [[0, 1], [2, 3], [4]]
+    assert [v async for v in abatched(async_range(0, 3), 0)] == [[0, 1, 2]]
+    assert [v async for v in abatched(async_range(0, 0), 1)] == []

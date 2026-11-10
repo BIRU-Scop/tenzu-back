@@ -17,7 +17,7 @@
 #
 # You can contact BIRU at ask@biru.sh
 
-from typing import Generator
+from typing import AsyncIterator, Generator
 
 from django.http.multipartparser import LazyStream
 
@@ -50,3 +50,14 @@ def min_chunk_lazystream(stream: LazyStream, min_size: int | None):
                 stream.unget(next_chunk)
             break
         yield chunk
+
+
+async def abatched[T](items: AsyncIterator[T], size: int) -> AsyncIterator[list[T]]:
+    batch: list[T] = []
+    async for item in items:
+        batch.append(item)
+        if len(batch) == size:
+            yield batch
+            batch = []
+    if batch:
+        yield batch

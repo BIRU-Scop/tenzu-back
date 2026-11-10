@@ -64,11 +64,17 @@ from .storage import (  # noqa
 )
 from .stories import (  # noqa
     StoryAssignmentFactory,
+    StoryDescriptionDocumentFactory,
+    StoryDescriptionUpdateFactory,
     StoryFactory,
     build_story,
     build_story_assignment,
+    build_story_description_document,
+    build_story_description_update,
     create_story,
     create_story_assignment,
+    create_story_description_document,
+    create_story_description_update,
 )
 from .tags import (  # noqa
     StoryTagAssignmentFactory,
