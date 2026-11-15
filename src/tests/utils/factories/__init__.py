@@ -53,6 +53,8 @@ from .projects import (  # noqa
     create_project_role,
     create_simple_project,
     build_project_template,
+    create_member,
+    remove_member,
 )
 from .storage import (  # noqa
     StoragedObjectFactory,

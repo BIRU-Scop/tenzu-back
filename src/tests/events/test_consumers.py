@@ -34,14 +34,12 @@ from tests.events.collaboration_helper import (
     connected_reader,
     connected_writer,
     count_description_updates,
-    create_member,
     delete_story,
     demote_to_reader,
     drain_messages,
     make_sync_step2_message,
     read_state,
     refused_connection,
-    remove_member,
     send_update,
     wait_for_description_updates,
 )
@@ -172,10 +170,10 @@ async def test_save_now_writes_and_confirms(story, writer):
 
 @pytest.mark.usefixtures("expired_permission_ttl")
 async def test_remove_view_permission_closes_4403(story):
-    membership = await create_member(story, WRITER_PERMISSIONS)
+    membership = await f.create_member(story.project, WRITER_PERMISSIONS)
     async with connect(membership.user, story.project, story.ref) as member:
         await drain_messages(member)
-        await remove_member(membership)
+        await f.remove_member(membership)
 
         await send_update(member, HELLO_UPDATE)
 
@@ -186,11 +184,11 @@ async def test_remove_view_permission_closes_4403(story):
 
 @pytest.mark.usefixtures("expired_permission_ttl")
 async def test_messages_after_a_remove_member_of_the_story_are_ignored(story, writer):
-    membership = await create_member(story, WRITER_PERMISSIONS)
+    membership = await f.create_member(story.project, WRITER_PERMISSIONS)
     async with connect(membership.user, story.project, story.ref) as member:
         await drain_messages(member)
         await drain_messages(writer)
-        await remove_member(membership)
+        await f.remove_member(membership)
         await send_update(member, HELLO_UPDATE)
         await member.receive_output()
 
@@ -202,14 +200,14 @@ async def test_messages_after_a_remove_member_of_the_story_are_ignored(story, wr
 async def test_removed_member_still_writes_before_ttl(
     story,
 ):
-    membership = await create_member(story, WRITER_PERMISSIONS)
+    membership = await f.create_member(story.project, WRITER_PERMISSIONS)
     async with (
         connected_reader(story) as reader,
         connect(membership.user, story.project, story.ref) as member,
     ):
         await drain_messages(member)
         await drain_messages(reader)
-        await remove_member(membership)
+        await f.remove_member(membership)
         # default TTL: permissions are not rechecked yet
         await send_update(member, HELLO_UPDATE)
 
@@ -218,7 +216,7 @@ async def test_removed_member_still_writes_before_ttl(
 
 @pytest.mark.usefixtures("expired_permission_ttl")
 async def test_lost_modify_permission_closes_4490(story):
-    membership = await create_member(story, WRITER_PERMISSIONS)
+    membership = await f.create_member(story.project, WRITER_PERMISSIONS)
     async with connect(membership.user, story.project, story.ref) as member:
         await drain_messages(member)
         await demote_to_reader(membership)
@@ -234,7 +232,7 @@ async def test_lost_modify_permission_closes_4490(story):
 async def test_lost_modify_permission_saves_pending_updates(
     story,
 ):
-    membership = await create_member(story, WRITER_PERMISSIONS)
+    membership = await f.create_member(story.project, WRITER_PERMISSIONS)
     async with connect(membership.user, story.project, story.ref) as member:
         await drain_messages(member)
         await send_update(member, HELLO_UPDATE)  # pending

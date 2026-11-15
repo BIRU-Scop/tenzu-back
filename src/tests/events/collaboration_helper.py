@@ -108,21 +108,6 @@ async def count_description_updates(story: Story) -> int:
     return await StoryDescriptionUpdate.objects.filter(story=story).acount()
 
 
-async def create_member(story: Story, permissions: list[str]) -> ProjectMembership:
-    role = await f.create_project_role(
-        project=story.project, permissions=permissions, is_owner=False
-    )
-    return await f.create_project_membership(
-        user=await f.create_user(), project=story.project, role=role
-    )
-
-
-async def remove_member(membership: ProjectMembership) -> None:
-    await project_memberships_services.delete_project_membership(
-        membership, user=membership.project.created_by
-    )
-
-
 async def demote_to_reader(membership: ProjectMembership) -> None:
     await project_memberships_services.update_project_role(
         membership.role, values={"permissions": READER_PERMISSIONS}
@@ -166,14 +151,14 @@ async def connect(
 
 @asynccontextmanager
 async def connected_writer(story: Story) -> AsyncIterator[WebsocketCommunicator]:
-    membership = await create_member(story, WRITER_PERMISSIONS)
+    membership = await f.create_member(story.project, WRITER_PERMISSIONS)
     async with connect(membership.user, story.project, story.ref) as writer:
         yield writer
 
 
 @asynccontextmanager
 async def connected_reader(story: Story) -> AsyncIterator[WebsocketCommunicator]:
-    membership = await create_member(story, READER_PERMISSIONS)
+    membership = await f.create_member(story.project, READER_PERMISSIONS)
     async with connect(membership.user, story.project, story.ref) as reader:
         yield reader
 
