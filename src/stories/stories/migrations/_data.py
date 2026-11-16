@@ -73,21 +73,6 @@ async def migrate_story_in_batches(StoryModel: type[Model]):
         )
 
 
-async def copy_descriptions_to_story_description_documents(
-    StoryModel: type[Model], StoryDescriptionDocumentModel: type[Model]
-) -> int:
-    count = 0
-    async for batch in abatched(convert_story_descriptions(StoryModel), BULK_SIZE):
-        await StoryDescriptionDocumentModel.objects.abulk_create(
-            [
-                StoryDescriptionDocumentModel(story_id=story_id, checkpoint=binary_data)
-                for story_id, binary_data in batch
-            ]
-        )
-        count += len(batch)
-    return count
-
-
 def copy_description_binary_to_story_description_document(
     StoryModel: type[Model], StoryDescriptionDocumentModel: type[Model]
 ) -> int:

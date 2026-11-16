@@ -81,7 +81,6 @@ StorySelectRelated = list[
         "status",
         "project__workspace",
         "title_updated_by",
-        "description_updated_by",
     ]
     | None
 ]
@@ -108,11 +107,9 @@ async def create_story(
     status_id: UUID,
     user_id: UUID,
     order: Decimal,
-    description: str | None = None,
 ) -> Story:
     return await Story.objects.acreate(
         title=title,
-        description=description,
         project_id=project_id,
         workflow_id=workflow_id,
         status_id=status_id,
@@ -147,7 +144,6 @@ def list_stories_qs(
         Story.objects.all()
         .filter(**filters)
         .exclude(**excludes)
-        .defer("description")
         .select_related(*select_related)
     )
     if order_by is not None:
@@ -180,7 +176,6 @@ async def get_story(
         Story.objects.all()
         .filter(ref=ref, **filters)
         .select_related(*select_related)
-        .defer("description")
         .annotate(**annotations)
     )
     return await qs.aget()
@@ -192,7 +187,6 @@ async def get_story(
 
 PROTECTED_ATTRS_ON_UPDATE: Final[list[str]] = [
     "title",
-    "description",
 ]
 
 
@@ -237,7 +231,6 @@ async def list_story_neighbors(
         Story.objects.all()
         .filter(**filters)
         .exclude(**excludes)
-        .defer("description")
         .order_by("status", "order")
     )
 
@@ -254,7 +247,6 @@ async def list_stories_to_reorder(
         Story.objects.all()
         .filter(ref__in=ref__in, **filters)
         .select_related("project")
-        .defer("description")
         .annotate(assignee_ids=ASSIGNEE_IDS_ANNOTATION)
     )
 

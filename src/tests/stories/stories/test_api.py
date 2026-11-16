@@ -48,7 +48,6 @@ async def test_create_story_200_ok_being_ws_owner_ko_pj_owner_ok(
 
     data = {
         "title": "New story",
-        "description": "Story description",
         "statusId": workflow_status.b64id,
     }
 
@@ -77,7 +76,6 @@ async def test_create_story_200_ok_user_has_valid_perm_ok(client, project_templa
 
     data = {
         "title": "New story",
-        "description": "Story description",
         "statusId": workflow_status.b64id,
     }
 
@@ -460,7 +458,6 @@ async def test_update_story_200_ok_protected_attribute_ok(client, project_templa
     data = {
         "version": story.version,
         "title": "title updated",
-        "description": "description updated",
     }
     client.login(project.created_by)
     response = await client.patch(

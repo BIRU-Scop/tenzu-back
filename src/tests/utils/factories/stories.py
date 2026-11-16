@@ -56,7 +56,6 @@ def build_story_assignment(**kwargs):
 
 class StoryFactory(Factory):
     title = factory.Sequence(lambda n: f"Story {n}")
-    description = factory.Sequence(lambda n: f"Description {n}")
     project = factory.SubFactory(
         "tests.utils.factories.ProjectFactory",
         created_by=factory.SelfAttribute("..created_by"),

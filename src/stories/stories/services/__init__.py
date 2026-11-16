@@ -65,7 +65,6 @@ async def create_story(
     status_id: UUID,
     user: User,
     title: str,
-    description: str | None,
 ) -> StoryDetailSerializer:
     # Validate data
     try:
@@ -81,7 +80,6 @@ async def create_story(
     # Create story
     story = await stories_repositories.create_story(
         title=title,
-        description=description,
         project_id=project.id,
         workflow_id=workflow.id,
         status_id=workflow_status.id,
@@ -165,7 +163,6 @@ async def get_story_detail(
             "status",
             "project__workspace",
             "title_updated_by",
-            "description_updated_by",
         ],
         get_assignees=True,
     )
@@ -195,8 +192,6 @@ async def get_story_detail(
         next=neighbors.next,
         title_updated_by=story.title_updated_by,
         title_updated_at=story.title_updated_at,
-        description_updated_by=story.description_updated_by,
-        description_updated_at=story.description_updated_at,
         total_comments=total_not_deleted_comments,
     )
 
@@ -282,12 +277,6 @@ async def _validate_and_process_values_to_update(
         output.update(
             title_updated_by=updated_by,
             title_updated_at=aware_utcnow(),
-        )
-
-    if "description" in output:
-        output.update(
-            description_updated_by=updated_by,
-            description_updated_at=aware_utcnow(),
         )
 
     workflow_id = output.pop("workflow_id", None)

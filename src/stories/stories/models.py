@@ -25,7 +25,6 @@ from base.db.models import BaseDBManager, BaseDBModel
 from base.db.models.mixins import (
     CreatedAtMetaInfoMixin,
     CreatedMetaInfoMixin,
-    DescriptionUpdatedMetaInfoMixin,
     TitleUpdatedMetaInfoMixin,
 )
 from base.occ.models import VersionedMixin
@@ -41,14 +40,12 @@ class Story(
     OrderedMixin,
     CreatedMetaInfoMixin,
     TitleUpdatedMetaInfoMixin,
-    DescriptionUpdatedMetaInfoMixin,
     RelatedAttachmentsMixin,
     RelatedCommentsMixin,
 ):
     title = models.CharField(
         max_length=500, null=False, blank=False, verbose_name="title"
     )
-    description = models.TextField(null=True, blank=True, verbose_name="description")
     project = models.ForeignKey(
         "projects.Project",
         null=False,

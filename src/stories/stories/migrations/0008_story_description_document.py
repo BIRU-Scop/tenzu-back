@@ -120,4 +120,16 @@ class Migration(migrations.Migration):
             model_name="story",
             name="description_binary",
         ),
+        migrations.RemoveField(
+            model_name="story",
+            name="description",
+        ),
+        migrations.RemoveField(
+            model_name="story",
+            name="description_updated_at",
+        ),
+        migrations.RemoveField(
+            model_name="story",
+            name="description_updated_by",
+        ),
     ]

@@ -77,7 +77,6 @@ from stories.stories import repositories as stories_repositories
 from stories.stories.models import Story, StoryDescriptionDocument
 from stories.stories.services.blocknote import (
     BlockNoteConverter,
-    BlockNoteEmptyOutputError,
 )
 from stories.tags import (
     repositories as story_tags_repositories,
@@ -717,14 +716,12 @@ async def do_import_taiga_single_story(
 
     story = Story(
         title=taiga_story.subject,
-        description=block_data,
         project_id=project_importation.project_id,
         workflow_id=workflow_id,
         status_id=status_id,
         created_by=creator,
         order=taiga_story.kanban_order,
         created_at=taiga_story.created_date,
-        description_updated_at=taiga_story.modified_date,
         version=taiga_story.version,
     )
 

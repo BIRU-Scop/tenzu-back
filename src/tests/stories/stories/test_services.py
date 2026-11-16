@@ -75,14 +75,12 @@ async def test_create_story_ok():
             project=story.project,
             workflow=status.workflow,
             title=story.title,
-            description=story.description,
             status_id=status.id,
             user=user,
         )
 
         fake_stories_repo.create_story.assert_awaited_once_with(
             title=story.title,
-            description=story.description,
             project_id=story.project.id,
             workflow_id=status.workflow.id,
             status_id=status.id,
@@ -115,7 +113,6 @@ async def test_create_story_invalid_status():
             project=story.project,
             workflow=build_workflow_serializer(story),
             title=story.title,
-            description=story.description,
             status_id="invalid_id",
             user=user,
         )
@@ -224,7 +221,6 @@ async def test_get_story_detail_ok():
                 "status",
                 "project__workspace",
                 "title_updated_by",
-                "description_updated_by",
             ],
             get_assignees=True,
         )
@@ -263,7 +259,6 @@ async def test_get_story_detail_no_neighbors():
                 "status",
                 "project__workspace",
                 "title_updated_by",
-                "description_updated_by",
             ],
             get_assignees=True,
         )
@@ -285,11 +280,10 @@ async def test_get_story_detail_no_neighbors():
 async def test_update_story_ok():
     user = f.build_user()
     story = f.build_story()
-    values = {"title": "new title", "description": "new description"}
+    values = {"title": "new title"}
     detailed_story = {
         "ref": story.ref,
         "title": "new title",
-        "description": "new description",
         "version": story.version + 1,
     }
 
@@ -499,7 +493,7 @@ async def test_update_story_error_wrong_version():
 async def test_validate_and_process_values_to_update_ok_without_status():
     user = f.build_user()
     story = f.build_story()
-    values = {"title": "new title", "description": "new description"}
+    values = {"title": "new title"}
 
     with (
         patch(
@@ -519,9 +513,6 @@ async def test_validate_and_process_values_to_update_ok_without_status():
         assert valid_values["title"] == values["title"]
         assert "title_updated_at" in valid_values
         assert "title_updated_by" in valid_values
-        assert valid_values["description"] == values["description"]
-        assert "description_updated_at" in valid_values
-        assert "description_updated_by" in valid_values
 
 
 async def test_validate_and_process_values_to_update_ok_with_status_empty():
@@ -530,7 +521,6 @@ async def test_validate_and_process_values_to_update_ok_with_status_empty():
     status = f.build_workflow_status()
     values = {
         "title": "new title",
-        "description": "new description",
         "status_id": "",
     }
 
@@ -558,9 +548,6 @@ async def test_validate_and_process_values_to_update_ok_with_status_empty():
         assert valid_values["title"] == values["title"]
         assert "title_updated_at" in valid_values
         assert "title_updated_by" in valid_values
-        assert valid_values["description"] == values["description"]
-        assert "description_updated_at" in valid_values
-        assert "description_updated_by" in valid_values
         assert "status" not in valid_values
 
 
@@ -571,7 +558,6 @@ async def test_validate_and_process_values_to_update_ok_with_status_not_empty():
     story2 = f.build_story(status=status, order=42)
     values = {
         "title": "new title",
-        "description": "new description",
         "status_id": status.id,
     }
 
@@ -604,9 +590,6 @@ async def test_validate_and_process_values_to_update_ok_with_status_not_empty():
         assert valid_values["title"] == values["title"]
         assert "title_updated_at" in valid_values
         assert "title_updated_by" in valid_values
-        assert valid_values["description"] == values["description"]
-        assert "description_updated_at" in valid_values
-        assert "description_updated_by" in valid_values
         assert valid_values["status"] == status
         assert valid_values["order"] == services.DEFAULT_ORDER_OFFSET + story2.order
 
@@ -617,7 +600,6 @@ async def test_validate_and_process_values_to_update_ok_with_same_status():
     story = f.build_story(status=status)
     values = {
         "title": "new title",
-        "description": "new description",
         "status_id": status.id,
     }
 
@@ -644,9 +626,6 @@ async def test_validate_and_process_values_to_update_ok_with_same_status():
         assert valid_values["title"] == values["title"]
         assert "title_updated_at" in valid_values
         assert "title_updated_by" in valid_values
-        assert valid_values["description"] == values["description"]
-        assert "description_updated_at" in valid_values
-        assert "description_updated_by" in valid_values
         assert "status" not in valid_values
         assert "order" not in valid_values
 
@@ -656,7 +635,6 @@ async def test_validate_and_process_values_to_update_error_wrong_status():
     story = f.build_story()
     values = {
         "title": "new title",
-        "description": "new description",
         "status_id": "wrong_status",
     }
 
@@ -732,7 +710,6 @@ async def test_validate_and_process_values_to_update_ok_with_workflow_empty():
     story2 = f.build_story(status=status, order=42)
     values = {
         "title": "new title",
-        "description": "new description",
         "status_id": status.id,
         "workflow_id": "",
     }
@@ -765,9 +742,6 @@ async def test_validate_and_process_values_to_update_ok_with_workflow_empty():
         assert valid_values["title"] == values["title"]
         assert "title_updated_at" in valid_values
         assert "title_updated_by" in valid_values
-        assert valid_values["description"] == values["description"]
-        assert "description_updated_at" in valid_values
-        assert "description_updated_by" in valid_values
         assert valid_values["status"] == status
         assert valid_values["order"] == services.DEFAULT_ORDER_OFFSET + story2.order
 

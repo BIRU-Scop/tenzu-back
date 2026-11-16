@@ -997,14 +997,12 @@ async def test_do_import_taiga_stories(caplog):
         == value
         for key, value in dict(
             title="Test title1",
-            description=None,
             project_id=project_importation.project_id,
             workflow_id=workflows[0].id,
             status_id=workflows[0].statuses.all()[1].id,
             created_by_id=None,
             order=1,
             created_at=now,
-            description_updated_at=None,
             version=1,
         ).items()
     )
@@ -1019,12 +1017,8 @@ async def test_do_import_taiga_stories(caplog):
             created_by_id=project_importation.created_by_id,
             order=10,
             created_at=now,
-            description_updated_at=None,
             version=3,
         ).items()
-    )
-    assert orjson.loads(
-        fake_bulk_create_all.await_args.kwargs["stories_to_create"][1].description
     )
     assert len(fake_bulk_create_all.await_args.kwargs["documents_to_create"]) == 1
     assert len(fake_bulk_create_all.await_args.kwargs["assignments_to_create"]) == 1
