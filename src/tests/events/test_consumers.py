@@ -15,19 +15,21 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
-import asyncio
-from unittest.mock import patch
-
 import pytest
-from django.db import DatabaseError
+from django.test import override_settings
 from pycrdt import (
     create_awareness_message,
     create_update_message,
 )
 
 from events import channels
-from events.consumers import CollaborationCloseCode
+from events.consumers import QUERY_AWARENESS_MESSAGE, CollaborationCloseCode
 from tests.events.collaboration_helper import (
+    INVALID_TOKEN,
+    READER_PERMISSIONS,
+    REFUSAL_CLOSE_CODES,
+    SIGNIN_TIMEOUT_SECONDS,
+    SYNC_STEP1_MESSAGE,
     WRITER_PERMISSIONS,
     close_event,
     connect,
@@ -37,36 +39,30 @@ from tests.events.collaboration_helper import (
     delete_story,
     demote_to_reader,
     drain_messages,
+    make_signin_message,
     make_sync_step2_message,
+    open_connection,
     read_state,
+    receive_messages,
+    receive_state,
     refused_connection,
+    send_signin,
     send_update,
     wait_for_description_updates,
 )
 from tests.utils import factories as f
 from tests.utils.events import build_consumer
-from tests.utils.yjs import make_concurrent_text_updates, make_text_updates, read_text
+from tests.utils.yjs import (
+    HELLO_UPDATE,
+    WORLD_UPDATE,
+    make_concurrent_text_updates,
+    read_text,
+)
 
 pytestmark = pytest.mark.django_db
 
-HELLO_UPDATE, WORLD_UPDATE = make_text_updates("Hello", " world")
-FLUSH_GRACE_SECONDS = 0.3
-UPDATE_INTERVAL_SECONDS = 0.02
 AWARENESS_MESSAGE = create_awareness_message(b"\x00")
-SAVE_NOW = {"command": "save_now"}
-SAVE_STATUS_SAVED = {"type": "save_status", "status": "saved"}
-SAVE_STATUS_ERROR = {"type": "save_status", "status": "error"}
 SIGNOUT_RESPONSE = {"type": "action", "status": "ok", "action": {"command": "signout"}}
-
-REFUSALS = {
-    "missing-token": CollaborationCloseCode.UNAUTHENTICATED,
-    "invalid-token": CollaborationCloseCode.UNAUTHENTICATED,
-    "invalid-project-id": CollaborationCloseCode.INVALID_ID,
-    "non-numeric-story-ref": CollaborationCloseCode.INVALID_ID,
-    "unknown-story": CollaborationCloseCode.NOT_FOUND,
-    "story-of-another-project": CollaborationCloseCode.NOT_FOUND,
-    "non-member": CollaborationCloseCode.FORBIDDEN,
-}
 
 
 ##########################################################
@@ -74,7 +70,14 @@ REFUSALS = {
 ##########################################################
 
 
-async def test_connect_replays_checkpoint_and_update(
+async def test_writer_update_does_not_reach_a_connection_awaiting_signin(story, writer):
+    async with open_connection(story.project, story.ref) as communicator:
+        await send_update(writer, HELLO_UPDATE)
+
+        assert await communicator.receive_nothing()
+
+
+async def test_signin_replays_checkpoint_and_update(
     story,
 ):
     await f.create_story_description_document(story=story, checkpoint=HELLO_UPDATE)
@@ -85,14 +88,114 @@ async def test_connect_replays_checkpoint_and_update(
         assert read_text(state) == "Hello world"
 
 
-@pytest.mark.parametrize("refusal, expected_code", list(REFUSALS.items()))
-async def test_connect_refuses_with_a_close_code(
-    story, project_template, refusal, expected_code
+async def test_signin_answers_the_sync_step1_sent_before_it(story):
+    await f.create_story_description_document(story=story, checkpoint=HELLO_UPDATE)
+    async with open_connection(story.project, story.ref) as communicator:
+        await communicator.send_to(bytes_data=SYNC_STEP1_MESSAGE)
+
+        await send_signin(communicator, story.project.created_by)
+
+        assert read_text(await receive_state(communicator)) == "Hello"
+
+
+@pytest.mark.parametrize(
+    "max_pending_messages, expected_pending_messages",
+    [
+        (1, [AWARENESS_MESSAGE]),
+        (2, [AWARENESS_MESSAGE, create_update_message(HELLO_UPDATE)]),
+    ],
+    ids=["limit-1", "limit-2"],
+)
+async def test_messages_sent_before_signin_reach_other_clients_in_their_order_up_to_the_limit(
+    story, writer, max_pending_messages, expected_pending_messages
 ):
-    async with refused_connection(story, refusal, project_template) as communicator:
+    with override_settings(
+        EVENTS_COLLABORATION_SIGNIN_MAX_PENDING_MESSAGES=max_pending_messages
+    ):
+        await drain_messages(writer)
+        membership = await f.create_member(story.project, WRITER_PERMISSIONS)
+        async with open_connection(story.project, story.ref) as communicator:
+            await communicator.send_to(bytes_data=AWARENESS_MESSAGE)
+            await send_update(communicator, HELLO_UPDATE)
+
+            await send_signin(communicator, membership.user)
+
+            assert await receive_messages(writer) == [
+                SYNC_STEP1_MESSAGE,
+                QUERY_AWARENESS_MESSAGE,
+                *expected_pending_messages,
+            ]
+
+
+async def test_reader_update_sent_before_signin_does_not_reach_other_clients(
+    story, writer
+):
+    await drain_messages(writer)
+    membership = await f.create_member(story.project, READER_PERMISSIONS)
+    async with open_connection(story.project, story.ref) as communicator:
+        await send_update(communicator, HELLO_UPDATE)
+
+        await send_signin(communicator, membership.user)
+
+        assert await receive_messages(writer) == [
+            SYNC_STEP1_MESSAGE,
+            QUERY_AWARENESS_MESSAGE,
+        ]
+
+
+@pytest.mark.usefixtures("short_signin_timeout")
+async def test_connection_awaiting_signin_closes_4401_past_the_signin_timeout(story):
+    async with open_connection(story.project, story.ref) as communicator:
+        assert await communicator.receive_output() == close_event(
+            CollaborationCloseCode.UNAUTHENTICATED
+        )
+
+
+@pytest.mark.usefixtures("short_signin_timeout")
+async def test_refused_connection_receives_nothing_past_the_signin_timeout(story):
+    async with refused_connection(story, "missing-token") as communicator:
+        await communicator.receive_output()
+
+        assert await communicator.receive_nothing(timeout=2 * SIGNIN_TIMEOUT_SECONDS)
+
+
+@pytest.mark.usefixtures("short_signin_timeout")
+async def test_signed_in_connection_receives_nothing_past_the_signin_timeout(story):
+    async with connected_writer(story) as writer:
+        await drain_messages(writer)
+
+        assert await writer.receive_nothing(timeout=2 * SIGNIN_TIMEOUT_SECONDS)
+
+
+@pytest.mark.parametrize("refusal, expected_code", list(REFUSAL_CLOSE_CODES.items()))
+async def test_signin_closes_with_the_refusal_code(story, refusal, expected_code):
+    async with refused_connection(story, refusal) as communicator:
         event = await communicator.receive_output()
 
         assert event == close_event(expected_code)
+
+
+async def test_signin_after_a_refusal_is_ignored(story):
+    async with refused_connection(story, "invalid-token") as communicator:
+        await communicator.receive_output()
+
+        await send_signin(communicator, story.project.created_by)
+
+        assert await communicator.receive_nothing()
+
+
+async def test_signin_after_a_signin_is_ignored(story):
+    async with connected_reader(story) as reader:
+        await drain_messages(reader)
+
+        await reader.send_json_to(make_signin_message(INVALID_TOKEN))
+
+        assert await reader.receive_nothing()
+
+
+##########################################################
+# relaying messages
+##########################################################
 
 
 async def test_writer_update_reaches_other_clients(story, writer):
@@ -118,7 +221,7 @@ async def test_reader_awareness_reaches_other_clients(story, writer):
     "make_message",
     [create_update_message, make_sync_step2_message],
 )
-async def test_reader_cannot_modify(story, writer, make_message):
+async def test_reader_update_does_not_reach_other_clients(story, writer, make_message):
     async with connected_reader(story) as reader:
         await drain_messages(reader)
         await drain_messages(writer)
@@ -128,16 +231,12 @@ async def test_reader_cannot_modify(story, writer, make_message):
         assert await writer.receive_nothing()
 
 
-async def test_reader_cannot_save(story):
-    async with connected_reader(story) as reader:
-        await drain_messages(reader)
-
-        await reader.send_json_to(SAVE_NOW)
-
-        assert await reader.receive_nothing()
+##########################################################
+# saving updates
+##########################################################
 
 
-async def test_writer_update_saved(story, writer):
+async def test_writer_update_is_saved(story, writer):
     await send_update(writer, HELLO_UPDATE)
 
     updates = await wait_for_description_updates(story, 1)
@@ -145,45 +244,40 @@ async def test_writer_update_saved(story, writer):
     assert [read_text(update) for update in updates] == ["Hello"]
 
 
-async def test_typing_without_a_pause_is_saved(story, writer):
-    assert await count_description_updates(story) == 0
-
-    for update in make_text_updates(*(["x"] * 20)):
-        await send_update(writer, update)
-        await asyncio.sleep(UPDATE_INTERVAL_SECONDS)
-
-    assert await count_description_updates(story) >= 1
-
-
-@pytest.mark.usefixtures("long_flush_delays")
-async def test_save_now_writes_and_confirms(story, writer):
-    await send_update(writer, HELLO_UPDATE)
-    await drain_messages(writer)
-
-    await writer.send_json_to(SAVE_NOW)
-
-    assert (
-        await writer.receive_json_from(),
-        await count_description_updates(story),
-    ) == (SAVE_STATUS_SAVED, 1)
+##########################################################
+# losing access during a session
+##########################################################
 
 
 @pytest.mark.usefixtures("expired_permission_ttl")
-async def test_remove_view_permission_closes_4403(story):
+@pytest.mark.parametrize("message_sender", ["member", "writer"])
+@pytest.mark.parametrize(
+    "lose_permission, expected_code",
+    [
+        (f.remove_member, CollaborationCloseCode.FORBIDDEN),
+        (demote_to_reader, CollaborationCloseCode.MODIFY_PERMISSION_LOST),
+    ],
+    ids=["removed-member", "demoted-writer"],
+)
+async def test_lost_permission_closes_with_its_code(
+    story, writer, lose_permission, expected_code, message_sender
+):
     membership = await f.create_member(story.project, WRITER_PERMISSIONS)
     async with connect(membership.user, story.project, story.ref) as member:
         await drain_messages(member)
-        await f.remove_member(membership)
+        await drain_messages(writer)
+        await lose_permission(membership)
 
-        await send_update(member, HELLO_UPDATE)
+        senders = {"member": member, "writer": writer}
+        await send_update(senders[message_sender], HELLO_UPDATE)
 
-        assert await member.receive_output() == close_event(
-            CollaborationCloseCode.FORBIDDEN
-        )
+        assert await member.receive_output() == close_event(expected_code)
 
 
 @pytest.mark.usefixtures("expired_permission_ttl")
-async def test_messages_after_a_remove_member_of_the_story_are_ignored(story, writer):
+async def test_update_from_a_closed_connection_does_not_reach_other_clients(
+    story, writer
+):
     membership = await f.create_member(story.project, WRITER_PERMISSIONS)
     async with connect(membership.user, story.project, story.ref) as member:
         await drain_messages(member)
@@ -214,20 +308,6 @@ async def test_removed_member_still_writes_before_ttl(
         assert await reader.receive_from() == create_update_message(HELLO_UPDATE)
 
 
-@pytest.mark.usefixtures("expired_permission_ttl")
-async def test_lost_modify_permission_closes_4490(story):
-    membership = await f.create_member(story.project, WRITER_PERMISSIONS)
-    async with connect(membership.user, story.project, story.ref) as member:
-        await drain_messages(member)
-        await demote_to_reader(membership)
-
-        await send_update(member, HELLO_UPDATE)
-
-        assert await member.receive_output() == close_event(
-            CollaborationCloseCode.MODIFY_PERMISSION_LOST
-        )
-
-
 @pytest.mark.usefixtures("expired_permission_ttl", "long_flush_delays")
 async def test_lost_modify_permission_saves_pending_updates(
     story,
@@ -247,18 +327,37 @@ async def test_lost_modify_permission_saves_pending_updates(
         assert [read_text(update) for update in updates] == ["Hello"]
 
 
+@pytest.mark.usefixtures("expired_permission_ttl")
+async def test_update_relayed_to_a_closed_connection_does_not_reach_it(story, writer):
+    membership = await f.create_member(story.project, WRITER_PERMISSIONS)
+    async with connect(membership.user, story.project, story.ref) as member:
+        await drain_messages(member)
+        await drain_messages(writer)
+        await demote_to_reader(membership)
+        await send_update(writer, HELLO_UPDATE)
+        await member.receive_output()
+
+        await send_update(writer, WORLD_UPDATE)
+
+        assert await member.receive_nothing()
+
+
 @pytest.mark.django_db(transaction=True, serialized_rollback=True)
-@pytest.mark.usefixtures("long_flush_delays")
 async def test_deleted_story_closes_4404(story, writer):
-    await send_update(writer, HELLO_UPDATE)
     await drain_messages(writer)
     await delete_story(story)
 
-    await writer.send_json_to(SAVE_NOW)
+    await send_update(writer, HELLO_UPDATE)
+    await writer.receive_from()
 
     assert await writer.receive_output() == close_event(
         CollaborationCloseCode.NOT_FOUND
     )
+
+
+##########################################################
+# disconnecting
+##########################################################
 
 
 @pytest.mark.usefixtures("long_flush_delays")
@@ -280,23 +379,6 @@ async def test_every_writer_update_is_applied(story, writer):
         await other_writer.disconnect()
     async with connected_writer(story) as late_writer:
         assert read_text(await read_state(late_writer)) == "Hello world"
-
-
-@pytest.mark.usefixtures("long_flush_delays")
-async def test_save_fails_with_status_error_message(
-    writer,
-):
-    await send_update(writer, HELLO_UPDATE)
-    await drain_messages(writer)
-
-    with patch(
-        "events.consumers.stories_services.append_story_description_update",
-        autospec=True,
-        side_effect=DatabaseError(),
-    ):
-        await writer.send_json_to(SAVE_NOW)
-
-        assert await writer.receive_json_from() == SAVE_STATUS_ERROR
 
 
 ##########################################################

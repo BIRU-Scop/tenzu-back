@@ -376,7 +376,7 @@ async def test_update_story_comment_error_forbidden_no_permission(
 
     membership = await f.create_member(project=project, permissions=[])
 
-    data = {"text": "Updated commmembership.ent"}
+    data = {"text": "Updated comment"}
 
     client.login(membership.user)
     response = await client.patch(

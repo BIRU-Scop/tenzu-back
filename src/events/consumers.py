@@ -20,23 +20,23 @@ import logging
 import time
 from enum import IntEnum
 from functools import cached_property
-from typing import Any, NamedTuple
-from urllib.parse import parse_qs
+from typing import Any, Literal
+from uuid import UUID
 
-import orjson
 from channels.db import database_sync_to_async
-from channels.generic.websocket import AsyncJsonWebsocketConsumer
+from channels.generic.websocket import (
+    AsyncJsonWebsocketConsumer,
+    AsyncWebsocketConsumer,
+)
 from django.conf import settings
 from django.contrib.auth.models import AnonymousUser
-from django.db import DatabaseError
 from pycrdt import (
     Doc,
-    TransactionEvent,
     YMessageType,
     YSyncMessageType,
-    merge_updates,
+    create_sync_message,
+    handle_sync_message,
 )
-from pycrdt.websocket.django_channels_consumer import YjsConsumer
 from pydantic import ValidationError
 
 from commons.exceptions.api import ForbiddenError
@@ -45,9 +45,11 @@ from events.actions import (
     SIGNOUT_COMMAND,
     Action,
     ActionResponse,
+    SignInAction,
     SystemResponse,
     channel_login,
 )
+from events.update_buffer import UpdateBuffer
 from ninja_jwt.exceptions import AuthenticationFailed
 from permissions import check_permissions, has_permissions
 from stories.stories import services as stories_services
@@ -171,86 +173,92 @@ WRITE_MESSAGE_HEADERS = {
 }
 
 
-class PendingUpdate(NamedTuple):
-    received_at: float
-    update: bytes
+# y-protocols queryAwareness (type 3, no body), which pycrdt does not declare
+QUERY_AWARENESS_MESSAGE = b"\x03"
+
+ConnectionStep = Literal["awaiting_signin", "signed_in", "closed"]
 
 
-class CollaborationConsumer(YjsConsumer):
-    """
-    WebSocket consumer for collaborative document editing using Yjs CRDT.
-    Handles real-time synchronisation and debounced persistence to the database.
-    """
-
-    def __init__(self):
+class CollaborationConsumer(AsyncWebsocketConsumer):
+    def __init__(self) -> None:
         super().__init__()
         self.story: Story | None = None
+        self.room_name: str | None = None
+        self.ydoc: Doc | None = None
+        self._connection_step: ConnectionStep = "awaiting_signin"
         self._can_modify_story = False
         self._permissions_checked_at = 0.0
-        self._pending_updates: list[PendingUpdate] = []
-        self._flush_task: asyncio.Task | None = None
-        self._flush_lock = asyncio.Lock()
+        self._signin_timeout_task: asyncio.Task | None = None
+        self._pending_messages: list[bytes] = []
+        self._update_buffer: UpdateBuffer | None = None
 
     async def connect(self) -> None:
+        await self.accept()
+        self._signin_timeout_task = asyncio.create_task(
+            self.close_unauthenticated_after(
+                settings.EVENTS_COLLABORATION_SIGNIN_TIMEOUT
+            )
+        )
+
+    async def close_unauthenticated_after(self, delay: float) -> None:
+        await asyncio.sleep(delay)
+        await self.close(code=CollaborationCloseCode.UNAUTHENTICATED)
+
+    async def sign_in(self, token: str) -> None:
         try:
-            self.scope["user"] = await self.authenticate_connection()
+            self.scope["user"] = await database_sync_to_async(channel_login)(token)
             project_id, story_ref = self.project_uuid, self.story_ref
             self.story = await stories_services.get_story(
                 project_id=project_id, ref=story_ref
             )
             await self.check_story_permissions()
         except AuthenticationFailed:
-            await self.refuse(CollaborationCloseCode.UNAUTHENTICATED)
+            await self.close(code=CollaborationCloseCode.UNAUTHENTICATED)
         except ValueError:
-            await self.refuse(CollaborationCloseCode.INVALID_ID)
+            await self.close(code=CollaborationCloseCode.INVALID_ID)
         except Story.DoesNotExist:
-            await self.refuse(CollaborationCloseCode.NOT_FOUND)
+            await self.close(code=CollaborationCloseCode.NOT_FOUND)
         except ForbiddenError:
-            await self.refuse(CollaborationCloseCode.FORBIDDEN)
+            await self.close(code=CollaborationCloseCode.FORBIDDEN)
         else:
-            await super().connect()
-            collaboration_logger.debug(f"Connected {project_id}/{story_ref}")
+            self._connection_step = "signed_in"
+            await self.join_room()
+            # refresh the AWARENESS_MESSAGE to have the existing connected others users
+            await self.group_send_message(QUERY_AWARENESS_MESSAGE)
+            collaboration_logger.debug(f"Signed in {project_id}/{story_ref}")
+            pending_messages, self._pending_messages = self._pending_messages, []
+            for message in pending_messages:
+                await self.receive(bytes_data=message)
 
-    async def refuse(self, code: CollaborationCloseCode) -> None:
-        self.story = None
-        kwargs = self.scope["url_route"]["kwargs"]
-        collaboration_logger.debug(
-            f"Connection refused ({code.name}) {kwargs['project_id']}/{kwargs['story_ref']}"
+    async def join_room(self) -> None:
+        self.room_name = f"{self.project_uuid}-{self.story_ref}"
+
+        self._update_buffer = UpdateBuffer(
+            name=f"{self.project_uuid}/{self.story_ref}", write=self.write_update
         )
-        await self.accept()
-        await self.close(code=int(code))
+        self.ydoc = await stories_services.get_story_description_doc(story=self.story)
 
-    async def authenticate_connection(self):
-        query_params = parse_qs(self.scope.get("query_string", b"").decode("utf-8"))
-        token = query_params.get("token", [None])[0]
-        if not token:
-            raise AuthenticationFailed("Missing authentication token")
-        return await database_sync_to_async(channel_login)(token)
+        self.ydoc.observe(lambda event: self._update_buffer.add(event.update))
+        await self.channel_layer.group_add(self.room_name, self.channel_name)
+        await self.group_send_message(create_sync_message(self.ydoc))
+
+    async def group_send_message(self, message: bytes) -> None:
+        await self.channel_layer.group_send(
+            self.room_name, {"type": "send_message", "message": message}
+        )
+
+    async def close(self, code: int | None = None, reason: str | None = None) -> None:
+        self._connection_step = "closed"
+        # Daphne refuses an IntEnum as a close code
+        await super().close(code=None if code is None else int(code), reason=reason)
 
     @cached_property
-    def project_uuid(self):
+    def project_uuid(self) -> UUID:
         return decode_b64str_to_uuid(self.scope["url_route"]["kwargs"]["project_id"])
 
     @cached_property
     def story_ref(self) -> int:
         return int(self.scope["url_route"]["kwargs"]["story_ref"])
-
-    def make_room_name(self) -> str:
-        """
-        Generates a unique room name for the collaborative editing session.
-        Groups users editing the same story in the same project into one room.
-        """
-        return f"{self.project_uuid}-{self.story_ref}"
-
-    async def make_ydoc(self) -> Doc:
-        """
-        Creates and initialises a Yjs document for collaborative editing.
-        Loads existing document state from the database if available.
-        """
-        doc = await stories_services.get_story_description_doc(story=self.story)
-        # never fires for a reader: receive drops the updates before the doc gets modified
-        doc.observe(self.on_update_event)
-        return doc
 
     async def check_story_permissions(self) -> None:
         user = self.scope["user"]
@@ -262,34 +270,49 @@ class CollaborationConsumer(YjsConsumer):
         )
         self._permissions_checked_at = time.monotonic()
 
-    async def receive(self, text_data=None, bytes_data=None) -> None:
-        """
-        Handles incoming WebSocket messages.
-        Intercepts custom commands before delegating to YjsConsumer for binary data.
-        """
+    async def receive(
+        self, text_data: str | None = None, bytes_data: bytes | None = None
+    ) -> None:
+        if self._connection_step == "awaiting_signin":
+            if text_data is None:
+                if (
+                    len(self._pending_messages)
+                    < settings.EVENTS_COLLABORATION_SIGNIN_MAX_PENDING_MESSAGES
+                ):
+                    self._pending_messages.append(bytes_data)
+                return
 
-        if self.story is None:
+            self._signin_timeout_task.cancel()
+            try:
+                sign_in_action = SignInAction.model_validate_json(text_data)
+            except ValidationError:
+                await self.close(code=CollaborationCloseCode.UNAUTHENTICATED)
+            else:
+                await self.sign_in(sign_in_action.token)
             return
-        permissions_age = time.monotonic() - self._permissions_checked_at
-        if permissions_age > settings.EVENTS_COLLABORATION_PERMISSION_TTL:
-            if not await self.recheck_story_permissions():
-                return  # socket has been closed
-        if text_data is not None:
-            await self.receive_text(text_data)
-        elif self._can_modify_story or bytes_data[:2] not in WRITE_MESSAGE_HEADERS:
-            await super().receive(bytes_data=bytes_data)
+        if self._connection_step == "closed" or text_data is not None:
+            return
+        if not await self.recheck_story_permissions():
+            return
+        if not self._can_modify_story and bytes_data[:2] in WRITE_MESSAGE_HEADERS:
+            return
+        await self.group_send_message(bytes_data)
+        if bytes_data[0] == YMessageType.SYNC:
+            reply = handle_sync_message(bytes_data[1:], self.ydoc)
+            if reply is not None:
+                await self.group_send_message(reply)
 
-    async def receive_text(self, text_data: str) -> None:
-        is_save_now = orjson.loads(text_data) == {"command": "save_now"}
-        if not (is_save_now and self._can_modify_story):
+    async def send_message(self, message_wrapper: dict[str, Any]) -> None:
+        if self._connection_step != "signed_in":
             return
-        is_saved = await self.flush()
-        if self.story is None:
+        if not await self.recheck_story_permissions():
             return
-        status = {"type": "save_status", "status": "saved" if is_saved else "error"}
-        await self.send(text_data=orjson.dumps(status).decode())
+        await self.send(bytes_data=message_wrapper["message"])
 
     async def recheck_story_permissions(self) -> bool:
+        permissions_age = time.monotonic() - self._permissions_checked_at
+        if permissions_age <= settings.EVENTS_COLLABORATION_PERMISSION_TTL:
+            return True
         was_writer = self._can_modify_story
         try:
             await self.check_story_permissions()
@@ -302,79 +325,37 @@ class CollaborationConsumer(YjsConsumer):
         collaboration_logger.info(
             f"Permission lost ({close_code.name}) {self.project_uuid}/{self.story_ref}"
         )
-        await self.flush()
-        if self.story is not None:
-            await self.close(code=int(close_code))
-            self.story = None
+        await self._update_buffer.flush()
+        await self.close(code=close_code)
         return False
 
-    def on_update_event(self, event: TransactionEvent) -> None:
-        """
-        Called whenever the Yjs document is updated.
-        Schedules a debounced save operation.
-        """
-        self._pending_updates.append(PendingUpdate(time.monotonic(), event.update))
-        self.cancel_scheduled_flush()
-        pending_for = time.monotonic() - self._pending_updates[0].received_at
-        delay = min(
-            settings.EVENTS_COLLABORATION_FLUSH_DELAY,
-            max(0.0, settings.EVENTS_COLLABORATION_FLUSH_MAX_WAIT - pending_for),
-        )
-        self._flush_task = asyncio.create_task(self.flush_after(delay))
-
-    async def flush_after(self, delay: float) -> None:
-        await asyncio.sleep(delay)
-        await self.flush()
-
-    async def flush(self) -> bool:
-        async with self._flush_lock:
-            if not self._pending_updates:
-                return True
-            pending, self._pending_updates = self._pending_updates, []
-            try:
-                await stories_services.append_story_description_update(
-                    story=self.story,
-                    update=merge_updates(
-                        *(pending_update.update for pending_update in pending)
-                    ),
-                )
-            except StoryNoLongerExistsError:
-                collaboration_logger.info(
-                    f"Story deleted during the session {self.project_uuid}/{self.story_ref}"
-                )
-                self._pending_updates = []
-                self.story = None
-                await self.close(code=int(CollaborationCloseCode.NOT_FOUND))
-                return True  # nothing left to write
-            except DatabaseError as e:
-                self._pending_updates = pending + self._pending_updates
-                pending_for = time.monotonic() - pending[0].received_at
-                collaboration_logger.warning(
-                    f"Flush failed ({type(e).__name__}) {self.project_uuid}/{self.story_ref}:"
-                    f" an update is pending for {pending_for:.0f}s"
-                )
-                return False
-            return True
-
-    def cancel_scheduled_flush(self) -> None:
-        if self._flush_task is not None and not self._flush_lock.locked():
-            self._flush_task.cancel()
-            self._flush_task = None
+    async def write_update(self, update: bytes) -> None:
+        try:
+            await stories_services.append_story_description_update(
+                story=self.story, update=update
+            )
+        except StoryNoLongerExistsError:
+            collaboration_logger.info(
+                f"Story deleted during the session {self.project_uuid}/{self.story_ref}"
+            )
+            await self.close(code=CollaborationCloseCode.NOT_FOUND)
 
     async def disconnect(self, code: int) -> None:
+        if self._signin_timeout_task is not None:
+            self._signin_timeout_task.cancel()
         if self.room_name is None:
             return
-        self.cancel_scheduled_flush()
+        self._update_buffer.cancel_scheduled_flush()
         for attempt in range(settings.EVENTS_COLLABORATION_FLUSH_RETRIES):
             if attempt:
                 await asyncio.sleep(
                     settings.EVENTS_COLLABORATION_FLUSH_RETRY_DELAY_SECONDS
                 )
-            if await self.flush():
+            if await self._update_buffer.flush():
                 break
         else:
             collaboration_logger.error(
                 f"Pending update lost at disconnect {self.project_uuid}/{self.story_ref}",
             )
         collaboration_logger.debug(f"Disconnected {self.project_uuid}/{self.story_ref}")
-        await super().disconnect(code)
+        await self.channel_layer.group_discard(self.room_name, self.channel_name)

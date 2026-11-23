@@ -29,11 +29,9 @@ from stories.stories.models import (
 )
 from stories.stories.tasks import compact_story_description_document
 from tests.utils import factories as f
-from tests.utils.yjs import make_text_updates, read_text
+from tests.utils.yjs import HELLO_UPDATE, WORLD_UPDATE, make_text_updates, read_text
 
 pytestmark = pytest.mark.django_db
-
-HELLO_UPDATE, WORLD_UPDATE = make_text_updates("Hello", " world")
 
 
 def read_checkpoint(story: Story) -> str:

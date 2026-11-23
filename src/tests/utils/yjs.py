@@ -37,6 +37,9 @@ def make_text_updates(*chunks: str) -> list[bytes]:
     return updates
 
 
+HELLO_UPDATE, WORLD_UPDATE = make_text_updates("Hello", " world")
+
+
 def make_concurrent_text_updates(*chunks: str) -> list[bytes]:
     updates: list[bytes] = []
     for rank, chunk in enumerate(chunks, start=1):

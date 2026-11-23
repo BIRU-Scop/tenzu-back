@@ -15,7 +15,6 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
-import logging
 from collections.abc import AsyncIterator
 from unittest.mock import patch
 
@@ -23,7 +22,10 @@ import pytest
 from channels.testing import WebsocketCommunicator
 from django.test import override_settings
 
-from tests.events.collaboration_helper import connected_writer
+from tests.events.collaboration_helper import (
+    SIGNIN_TIMEOUT_SECONDS,
+    connected_writer,
+)
 
 FLUSH_DELAY_SECONDS = 0.05
 FLUSH_MAX_WAIT_SECONDS = 0.2
@@ -61,12 +63,9 @@ def expired_permission_ttl():
 
 
 @pytest.fixture
-def collaboration_caplog(caplog):
-    logger = logging.getLogger("events.consumers.collaboration")
-    logger.addHandler(caplog.handler)
-    caplog.set_level(logging.INFO, logger=logger.name)
-    yield caplog
-    logger.removeHandler(caplog.handler)
+def short_signin_timeout():
+    with override_settings(EVENTS_COLLABORATION_SIGNIN_TIMEOUT=SIGNIN_TIMEOUT_SECONDS):
+        yield
 
 
 @pytest.fixture
