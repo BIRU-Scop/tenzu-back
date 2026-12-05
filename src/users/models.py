@@ -124,6 +124,7 @@ class User(BaseDBModel, AbstractBaseUser, ModifiedAtMetaInfoMixin):
     project_role: ProjectRole | None = None
     workspace_role: WorkspaceRole | None = None
     is_invited: bool = None
+    auto_save_message_is_read = models.BooleanField(default=False)
     project_memberships: ManyRelatedManager
     workspace_memberships: ManyRelatedManager
 
