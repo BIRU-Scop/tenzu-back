@@ -181,8 +181,8 @@ async def test_list_project_invitations_ok_admin():
             filters={
                 "project_id": invitation.project.id,
             },
-            select_related=["project", "user"],
-            order_by=["user__full_name", "email"],
+            select_related=["project"],
+            order_by=["email"],
             order_priorities={"status": InvitationStatus.PENDING},
         )
         assert invitations == [invitation]
@@ -1452,7 +1452,7 @@ async def test_update_user_projects_invitations() -> None:
         fake_invitations_repositories.list_invitations.assert_awaited_once_with(
             ProjectInvitation,
             filters={"user": user, "status": InvitationStatus.PENDING},
-            select_related=["user", "role", "project"],
+            select_related=["role", "project"],
         )
         fake_invitations_events.emit_event_when_project_invitations_are_updated.assert_awaited_once()
 

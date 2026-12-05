@@ -43,7 +43,6 @@ class RoleSerializer(BaseSchema):
 class InvitationBaseSerializer(BaseSchema):
     id: UUIDB64
     status: InvitationStatus
-    user: UserNestedSerializer | None = None
     role_id: UUIDB64
     email: EmailStr
     resent_at: datetime.datetime | None

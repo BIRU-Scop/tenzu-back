@@ -542,7 +542,7 @@ async def test_accept_user_project_invitation_ok(client, project_template):
     response = await client.post(f"projects/{project.b64id}/invitations/accept")
     assert response.status_code == 200, response.data["data"]
     res = response.data["data"]
-    assert res["user"]["username"] == user.username
+    assert "user" not in res
     assert res["email"] == user.email
     assert await user.workspace_memberships.filter(
         workspace=invitation.project.workspace

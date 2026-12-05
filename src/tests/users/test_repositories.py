@@ -463,6 +463,7 @@ async def test_update_user():
         values={"username": "new_username"},
     )
     assert updated_user.username == "new_username"
+    assert updated_user.modified_at
 
 
 ##########################################################

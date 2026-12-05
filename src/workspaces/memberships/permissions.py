@@ -1,4 +1,4 @@
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -22,8 +22,24 @@ from memberships.permissions import CanModifyAssociatedRole, HasPermission, IsMe
 from permissions import (
     IsAuthenticated,
     IsRelatedToTheUser,
+    PermissionComponent,
 )
 from permissions.choices import WorkspacePermissions
+from users.models import AnyUser, User
+from workspaces.memberships.models import WorkspaceMembership
+
+
+class HasOverlappingWorkspace(PermissionComponent):
+    async def is_authorized(self, user: AnyUser, obj: User = None) -> bool:
+        from workspaces.memberships import repositories as ws_memberships_repositories
+
+        if not obj:
+            return False
+
+        return await ws_memberships_repositories.exists_membership(
+            WorkspaceMembership,
+            filters={"user_id": user.id, "workspace__memberships__user_id": obj.id},
+        )
 
 
 class WorkspaceMembershipPermissionsCheck(Enum):

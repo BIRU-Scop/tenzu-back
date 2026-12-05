@@ -389,7 +389,7 @@ async def test_get_project_logo_file_404_no_logo(client, project_template):
     assert response.status_code == 404, response.data
 
 
-async def test_get_project_logo_file_422_Wrong_formato(client, project_template):
+async def test_get_project_logo_file_422_wrong_format(client, project_template):
     image = f.build_image_file("logo")
     project = await f.create_project(project_template, logo=image)
 
@@ -470,6 +470,8 @@ async def test_update_project_files_200_ok_delete_logo(client, project_template)
     assert updated_project["name"] == "New name"
     assert updated_project["description"] == "new description"
     assert not updated_project["logo"]
+    await project.arefresh_from_db(fields={"logo"})
+    assert project.logo == ""
 
 
 async def test_update_project_200_ok_delete_description(client, project_template):

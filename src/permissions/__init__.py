@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -155,13 +155,20 @@ class IsAuthenticated(PermissionComponent):
         return bool(user and user.is_authenticated)
 
 
+class IsSelf(PermissionComponent):
+    async def is_authorized(self, user: "AnyUser", obj: object = None) -> bool:
+        return obj is not None and (
+            getattr(obj, "id", None) == user.id and user.id is not None
+        )
+
+
 class IsRelatedToTheUser(PermissionComponent):
     def __init__(self, field: str = "user", *components: "PermissionComponent") -> None:
         self.related_field = field
         super().__init__(*components)
 
     async def is_authorized(self, user: "AnyUser", obj: object = None) -> bool:
-        return obj and getattr(obj, self.related_field) == user
+        return obj is not None and getattr(obj, self.related_field, None) == user
 
 
 class IsNotDeleted(PermissionComponent):

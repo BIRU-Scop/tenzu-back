@@ -18,6 +18,7 @@
 # You can contact BIRU at ask@biru.sh
 
 import random
+from contextlib import ExitStack
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Final
@@ -63,6 +64,7 @@ random.seed(0)
 
 MEDIA_DIR: Final[Path] = Path(__file__).parent.joinpath("media")
 PROJECT_LOGOS_DIR: Final[Path] = MEDIA_DIR.joinpath("projects")
+USER_AVATARS_DIR: Final[Path] = MEDIA_DIR.joinpath("users")
 
 
 ################################
@@ -75,20 +77,35 @@ async def create_user(
     full_name: str | None = None,
     email: str | None = None,
     color: int | None = None,
+    avatar_file: UploadedFile = None,
+    save: bool = True,
 ) -> User:
     acceptance_date = aware_utcnow() if settings.REQUIRED_TERMS else None
-    user = User(
-        username=username,
-        full_name=full_name or fake.name(),
-        email=email or f"{username}@tenzu.demo",
-        color=color or fake.random_int(min=1, max=NUM_COLORS),
-        is_active=True,
-        accepted_terms_of_service=acceptance_date,
-        accepted_privacy_policy=acceptance_date,
-    )
-    user.set_password("123123")
-    await user.asave()
-    return user
+
+    with ExitStack() as stack:
+        if fake.boolean(chance_of_getting_true=constants.PROB_USER_WITH_AVATAR):
+            if avatar_file is None and save:
+                avatar = random.choice(list(USER_AVATARS_DIR.iterdir()))
+                avatar_file = UploadedFile(
+                    file=stack.enter_context(avatar.open("rb")), name=avatar.name
+                )
+        else:
+            avatar_file = None
+        user = User(
+            username=username,
+            full_name=full_name or fake.name(),
+            email=email or f"{username}@tenzu.demo",
+            color=color or fake.random_int(min=1, max=NUM_COLORS),
+            is_active=True,
+            date_verification=aware_utcnow(),
+            accepted_terms_of_service=acceptance_date,
+            accepted_privacy_policy=acceptance_date,
+            avatar=avatar_file,
+        )
+        user.set_password("123123")
+        if save:
+            await user.asave()
+        return user
 
 
 ################################
