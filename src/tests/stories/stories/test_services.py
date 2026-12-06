@@ -22,12 +22,18 @@ from unittest.mock import patch
 
 import pytest
 from asgiref.sync import sync_to_async
+from django.conf import settings
+from django.db import IntegrityError
+from psycopg import errors as pg_errors
 
 from base.repositories.neighbors import Neighbor
 from stories.stories import repositories, services
+from stories.stories import tasks as stories_tasks
 from stories.stories.services import exceptions as ex
 from tests.utils import factories as f
 from tests.utils.bad_params import NOT_EXISTING_UUID
+from tests.utils.utils import patch_db_transaction
+from tests.utils.yjs import EMPTY_UPDATE
 from workflows.models import Workflow, WorkflowStatus
 from workflows.serializers import WorkflowSerializer
 from workflows.serializers.nested import WorkflowStatusNestedSerializer
@@ -69,14 +75,12 @@ async def test_create_story_ok():
             project=story.project,
             workflow=status.workflow,
             title=story.title,
-            description=story.description,
             status_id=status.id,
             user=user,
         )
 
         fake_stories_repo.create_story.assert_awaited_once_with(
             title=story.title,
-            description=story.description,
             project_id=story.project.id,
             workflow_id=status.workflow.id,
             status_id=status.id,
@@ -109,7 +113,6 @@ async def test_create_story_invalid_status():
             project=story.project,
             workflow=build_workflow_serializer(story),
             title=story.title,
-            description=story.description,
             status_id="invalid_id",
             user=user,
         )
@@ -218,7 +221,6 @@ async def test_get_story_detail_ok():
                 "status",
                 "project__workspace",
                 "title_updated_by",
-                "description_updated_by",
             ],
             get_assignees=True,
         )
@@ -257,7 +259,6 @@ async def test_get_story_detail_no_neighbors():
                 "status",
                 "project__workspace",
                 "title_updated_by",
-                "description_updated_by",
             ],
             get_assignees=True,
         )
@@ -279,11 +280,10 @@ async def test_get_story_detail_no_neighbors():
 async def test_update_story_ok():
     user = f.build_user()
     story = f.build_story()
-    values = {"title": "new title", "description": "new description"}
+    values = {"title": "new title"}
     detailed_story = {
         "ref": story.ref,
         "title": "new title",
-        "description": "new description",
         "version": story.version + 1,
     }
 
@@ -493,7 +493,7 @@ async def test_update_story_error_wrong_version():
 async def test_validate_and_process_values_to_update_ok_without_status():
     user = f.build_user()
     story = f.build_story()
-    values = {"title": "new title", "description": "new description"}
+    values = {"title": "new title"}
 
     with (
         patch(
@@ -513,9 +513,6 @@ async def test_validate_and_process_values_to_update_ok_without_status():
         assert valid_values["title"] == values["title"]
         assert "title_updated_at" in valid_values
         assert "title_updated_by" in valid_values
-        assert valid_values["description"] == values["description"]
-        assert "description_updated_at" in valid_values
-        assert "description_updated_by" in valid_values
 
 
 async def test_validate_and_process_values_to_update_ok_with_status_empty():
@@ -524,7 +521,6 @@ async def test_validate_and_process_values_to_update_ok_with_status_empty():
     status = f.build_workflow_status()
     values = {
         "title": "new title",
-        "description": "new description",
         "status_id": "",
     }
 
@@ -552,9 +548,6 @@ async def test_validate_and_process_values_to_update_ok_with_status_empty():
         assert valid_values["title"] == values["title"]
         assert "title_updated_at" in valid_values
         assert "title_updated_by" in valid_values
-        assert valid_values["description"] == values["description"]
-        assert "description_updated_at" in valid_values
-        assert "description_updated_by" in valid_values
         assert "status" not in valid_values
 
 
@@ -565,7 +558,6 @@ async def test_validate_and_process_values_to_update_ok_with_status_not_empty():
     story2 = f.build_story(status=status, order=42)
     values = {
         "title": "new title",
-        "description": "new description",
         "status_id": status.id,
     }
 
@@ -598,9 +590,6 @@ async def test_validate_and_process_values_to_update_ok_with_status_not_empty():
         assert valid_values["title"] == values["title"]
         assert "title_updated_at" in valid_values
         assert "title_updated_by" in valid_values
-        assert valid_values["description"] == values["description"]
-        assert "description_updated_at" in valid_values
-        assert "description_updated_by" in valid_values
         assert valid_values["status"] == status
         assert valid_values["order"] == services.DEFAULT_ORDER_OFFSET + story2.order
 
@@ -611,7 +600,6 @@ async def test_validate_and_process_values_to_update_ok_with_same_status():
     story = f.build_story(status=status)
     values = {
         "title": "new title",
-        "description": "new description",
         "status_id": status.id,
     }
 
@@ -638,9 +626,6 @@ async def test_validate_and_process_values_to_update_ok_with_same_status():
         assert valid_values["title"] == values["title"]
         assert "title_updated_at" in valid_values
         assert "title_updated_by" in valid_values
-        assert valid_values["description"] == values["description"]
-        assert "description_updated_at" in valid_values
-        assert "description_updated_by" in valid_values
         assert "status" not in valid_values
         assert "order" not in valid_values
 
@@ -650,7 +635,6 @@ async def test_validate_and_process_values_to_update_error_wrong_status():
     story = f.build_story()
     values = {
         "title": "new title",
-        "description": "new description",
         "status_id": "wrong_status",
     }
 
@@ -726,7 +710,6 @@ async def test_validate_and_process_values_to_update_ok_with_workflow_empty():
     story2 = f.build_story(status=status, order=42)
     values = {
         "title": "new title",
-        "description": "new description",
         "status_id": status.id,
         "workflow_id": "",
     }
@@ -759,9 +742,6 @@ async def test_validate_and_process_values_to_update_ok_with_workflow_empty():
         assert valid_values["title"] == values["title"]
         assert "title_updated_at" in valid_values
         assert "title_updated_by" in valid_values
-        assert valid_values["description"] == values["description"]
-        assert "description_updated_at" in valid_values
-        assert "description_updated_by" in valid_values
         assert valid_values["status"] == status
         assert valid_values["order"] == services.DEFAULT_ORDER_OFFSET + story2.order
 
@@ -1629,6 +1609,115 @@ async def test_get_latest_story_order(project_template):
 
     assert await services.get_latest_story_order(status_1.id) == story1.order
     assert await services.get_latest_story_order(status_2.id) == story3.order
+
+
+#######################################################
+# get_story_description_doc
+#######################################################
+
+
+async def test_update_is_read_before_checkpoint():
+    story = f.build_story()
+
+    with patch(
+        "stories.stories.services.stories_repositories", autospec=True
+    ) as fake_stories_repo:
+        fake_stories_repo.list_story_description_updates.return_value = []
+        fake_stories_repo.get_story_description_document.return_value = None
+
+        await services.get_story_description_doc(story=story)
+
+        assert [name for name, _, _ in fake_stories_repo.mock_calls] == [
+            "list_story_description_updates",
+            "get_story_description_document",
+        ]
+
+
+#######################################################
+# append_story_description_update
+#######################################################
+
+
+async def test_no_compaction_at_threshold(
+    tqmanager,
+):
+    story = f.build_story()
+    row = f.build_story_description_update(story=story)
+
+    with (
+        patch_db_transaction(),
+        patch(
+            "stories.stories.services.stories_repositories", autospec=True
+        ) as fake_stories_repo,
+    ):
+        fake_stories_repo.create_story_description_update.return_value = row
+        fake_stories_repo.count_story_description_updates.return_value = (
+            settings.EVENTS_COLLABORATION_COMPACTION_THRESHOLD
+        )
+
+        await services.append_story_description_update(story=story, update=row.update)
+
+        assert tqmanager.pending_jobs == []
+
+
+async def test_one_compaction_above_threshold(
+    tqmanager,
+):
+    story = f.build_story()
+    row = f.build_story_description_update(story=story)
+
+    with (
+        patch_db_transaction(),
+        patch(
+            "stories.stories.services.stories_repositories", autospec=True
+        ) as fake_stories_repo,
+    ):
+        fake_stories_repo.create_story_description_update.return_value = row
+        fake_stories_repo.count_story_description_updates.return_value = (
+            settings.EVENTS_COLLABORATION_COMPACTION_THRESHOLD + 1
+        )
+
+        await services.append_story_description_update(story=story, update=row.update)
+
+        assert [
+            (job["task_name"], job["queueing_lock"], job["lock"], job["args"])
+            for job in tqmanager.pending_jobs
+        ] == [
+            (
+                "stories.stories.tasks.compact_story_description_document",
+                f"compact-story-description-document-{story.b64id}",
+                f"compact-story-description-document-{story.b64id}",
+                {"story_id": story.b64id},
+            )
+        ]
+
+
+async def test_update_is_written_when_compaction_already_scheduled(
+    tqmanager,
+):
+    story = f.build_story()
+    row = f.build_story_description_update(story=story)
+    lock_key = f"compact-story-description-document-{story.b64id}"
+    await stories_tasks.compact_story_description_document.configure(
+        queueing_lock=lock_key, lock=lock_key
+    ).defer_async(story_id=story.b64id)
+
+    with (
+        patch_db_transaction(),
+        patch(
+            "stories.stories.services.stories_repositories", autospec=True
+        ) as fake_stories_repo,
+    ):
+        fake_stories_repo.create_story_description_update.return_value = row
+        fake_stories_repo.count_story_description_updates.return_value = (
+            settings.EVENTS_COLLABORATION_COMPACTION_THRESHOLD + 1
+        )
+
+        created = await services.append_story_description_update(
+            story=story, update=row.update
+        )
+
+        assert (created, len(tqmanager.pending_jobs)) == (row, 1)
 
 
 #######################################################

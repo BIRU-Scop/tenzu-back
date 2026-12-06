@@ -85,6 +85,7 @@ class UpdateUserValidator(BaseValidatorSchema):
     full_name: FullName | None = None
     lang: LanguageCode | None = None
     password: str | None = None
+    auto_save_message_is_read: bool | None = None
 
     @field_validator("full_name", "lang", "password", mode="before")
     @classmethod

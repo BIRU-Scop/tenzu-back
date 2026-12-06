@@ -115,15 +115,22 @@ class And(PermissionOperator):
 ######################################################################
 
 
+async def has_permissions(
+    permissions: PermissionComponent,
+    user: "AnyUser",
+    obj: object = None,
+) -> bool:
+    if user.is_authenticated and user.is_superuser:
+        return True
+    return await permissions.is_authorized(user=user, obj=obj)
+
+
 async def check_permissions(
     permissions: PermissionComponent,
     user: "AnyUser",
     obj: object = None,
 ) -> None:
-    if user.is_authenticated and user.is_superuser:
-        return
-
-    if not await permissions.is_authorized(user=user, obj=obj):
+    if not await has_permissions(permissions=permissions, user=user, obj=obj):
         raise permissions.error
 
 

@@ -47,8 +47,6 @@ class StoryDetailSerializer(StorySummarySerializer):
     next: StoryNeighborSerializer | None = None
     title_updated_by: UserNestedSerializer | None = None
     title_updated_at: datetime | None = None
-    description_updated_by: UserNestedSerializer | None = None
-    description_updated_at: datetime | None = None
     total_comments: int
 
 

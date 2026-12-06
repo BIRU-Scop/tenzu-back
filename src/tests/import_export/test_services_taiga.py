@@ -71,7 +71,7 @@ from permissions.choices import ProjectPermissions
 from projects.memberships.models import ProjectRole
 from projects.projects.models import Project
 from projects.projects.repositories import ProjectTemplateModel
-from stories.stories.models import Story
+from stories.stories.models import Story, StoryDescriptionDocument
 from stories.stories.services.blocknote import (
     BlockNoteConverter,
     BlockNoteEmptyOutputError,
@@ -85,6 +85,7 @@ from tests.utils.utils import (
     patch_db_transaction,
     raise_on_nth_call,
 )
+from tests.utils.yjs import make_text_updates, read_text
 from workflows.models import Workflow, WorkflowStatus
 
 
@@ -996,14 +997,12 @@ async def test_do_import_taiga_stories(caplog):
         == value
         for key, value in dict(
             title="Test title1",
-            description=None,
             project_id=project_importation.project_id,
             workflow_id=workflows[0].id,
             status_id=workflows[0].statuses.all()[1].id,
             created_by_id=None,
             order=1,
             created_at=now,
-            description_updated_at=None,
             version=1,
         ).items()
     )
@@ -1018,16 +1017,10 @@ async def test_do_import_taiga_stories(caplog):
             created_by_id=project_importation.created_by_id,
             order=10,
             created_at=now,
-            description_updated_at=None,
             version=3,
         ).items()
     )
-    assert orjson.loads(
-        fake_bulk_create_all.await_args.kwargs["stories_to_create"][1].description
-    )
-    assert fake_bulk_create_all.await_args.kwargs["stories_to_create"][
-        1
-    ].description_binary
+    assert len(fake_bulk_create_all.await_args.kwargs["documents_to_create"]) == 1
     assert len(fake_bulk_create_all.await_args.kwargs["assignments_to_create"]) == 1
     assert len(fake_bulk_create_all.await_args.kwargs["attachments_to_create"]) == 0
     assert len(fake_bulk_create_all.await_args.kwargs["comments_to_create"]) == 0
@@ -1201,6 +1194,7 @@ async def test_do_import_taiga_single_story():
         ),
     ]
     stories_to_create = []
+    documents_to_create = []
     assignments_to_create = []
     attachments_to_create = []
     comments_to_create = []
@@ -1247,6 +1241,7 @@ async def test_do_import_taiga_single_story():
             project_story_tags={"test": tag},
             tag_assignments_to_create=[],
             stories_to_create=stories_to_create,
+            documents_to_create=documents_to_create,
             assignments_to_create=assignments_to_create,
             attachments_to_create=attachments_to_create,
             comments_to_create=comments_to_create,
@@ -1310,10 +1305,85 @@ async def test_do_import_taiga_single_story():
     assert all(event.tenzu_id is not None for event in events[1:])
 
 
+def build_taiga_story_without_relations(description: str) -> _TaigaUserStory:
+    return _TaigaUserStory.model_construct(
+        assigned_to=None,
+        assigned_users=[],
+        owner=None,
+        subject="Test title1",
+        description=description,
+        swimlane=None,
+        status="Status name",
+        kanban_order=10,
+        created_date=aware_utcnow(),
+        modified_date=None,
+        version=1,
+        attachments=[],
+        history=[],
+        tags=[],
+    )
+
+
+async def import_single_story(
+    taiga_story: _TaigaUserStory, binary_data: bytes
+) -> list[StoryDescriptionDocument]:
+    documents_to_create: list[StoryDescriptionDocument] = []
+    converter = MagicMock(
+        convert=AsyncMock(return_value=("0", binary_data, "[Some text]"))
+    )
+    with patch_db_transaction():
+        await do_import_taiga_single_story(
+            taiga_story=taiga_story,
+            project_importation=f.build_project_importation(),
+            converter=converter,
+            workflow_id=NOT_EXISTING_UUID,
+            status_id=NOT_EXISTING_UUID,
+            project_story_tags={},
+            tag_assignments_to_create=[],
+            stories_to_create=[],
+            documents_to_create=documents_to_create,
+            assignments_to_create=[],
+            attachments_to_create=[],
+            comments_to_create=[],
+            attachment_warnings=[],
+            pending_data=ProjectImportationPendingData(
+                assigned_stories=[],
+                created_stories=[],
+                created_attachments=[],
+                created_comments=[],
+                deleted_comments=[],
+            ),
+        )
+    return documents_to_create
+
+
+async def test_an_imported_story_with_a_description_gets_a_checkpoint():
+    (description,) = make_text_updates("Some text")
+
+    documents_to_create = await import_single_story(
+        build_taiga_story_without_relations(description="Some text"),
+        binary_data=description,
+    )
+
+    assert [
+        (document.story.title, read_text(document.checkpoint))
+        for document in documents_to_create
+    ] == [("Test title1", "Some text")]
+
+
+async def test_an_imported_story_without_a_description_gets_no_checkpoint():
+    documents_to_create = await import_single_story(
+        build_taiga_story_without_relations(description=""), binary_data=b""
+    )
+
+    assert documents_to_create == []
+
+
 async def test_do_import_taiga_single_story_no_external_owner():
     project_importation = f.build_project_importation()
     now = aware_utcnow()
     stories_to_create = []
+    documents_to_create = []
     assignments_to_create = []
     attachments_to_create = []
     comments_to_create = []
@@ -1353,6 +1423,7 @@ async def test_do_import_taiga_single_story_no_external_owner():
             project_story_tags={},
             tag_assignments_to_create=[],
             stories_to_create=stories_to_create,
+            documents_to_create=documents_to_create,
             assignments_to_create=assignments_to_create,
             attachments_to_create=attachments_to_create,
             comments_to_create=comments_to_create,
@@ -1389,6 +1460,7 @@ async def test_do_import_taiga_single_story_no_external_owner():
             project_story_tags={},
             tag_assignments_to_create=[],
             stories_to_create=stories_to_create,
+            documents_to_create=documents_to_create,
             assignments_to_create=assignments_to_create,
             attachments_to_create=attachments_to_create,
             comments_to_create=comments_to_create,
@@ -1425,6 +1497,7 @@ async def test_do_import_taiga_single_story_no_external_owner():
         project_story_tags={},
         tag_assignments_to_create=[],
         stories_to_create=stories_to_create,
+        documents_to_create=[],
         assignments_to_create=assignments_to_create,
         attachments_to_create=attachments_to_create,
         comments_to_create=comments_to_create,
@@ -1450,6 +1523,7 @@ async def test_bulk_create_all(caplog):
         await bulk_create_all(
             project_importation=project_importation,
             stories_to_create=[],
+            documents_to_create=[],
             assignments_to_create=[],
             attachments_to_create=[],
             comments_to_create=[],

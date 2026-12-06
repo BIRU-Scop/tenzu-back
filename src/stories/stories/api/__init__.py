@@ -82,7 +82,6 @@ async def create_story(
     )
     return await stories_services.create_story(
         title=form.title,
-        description=form.description,
         project=workflow.project,
         workflow=workflow,
         status_id=form.status_id,

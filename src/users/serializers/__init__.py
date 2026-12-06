@@ -35,6 +35,7 @@ from workspaces.workspaces.serializers.nested import WorkspaceNestedSerializer
 
 class UserSerializer(UserNestedSerializer):
     lang: constr(to_lower=True)
+    auto_save_message_is_read: bool
 
 
 class VerificationInfoSerializer(BaseSchema):

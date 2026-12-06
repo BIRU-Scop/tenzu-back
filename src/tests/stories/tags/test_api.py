@@ -125,18 +125,15 @@ async def test_create_story_tag_user_without_permissions(client, project_templat
     response = await client.post(f"/projects/{project.b64id}/stories/tags", json=data)
     assert response.status_code == 401, response.data
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
+    membership = await f.create_member(
+        project=project,
         permissions=[
             ProjectPermissions.VIEW_STORY.value,
             ProjectPermissions.MODIFY_STORY.value,
         ],
-        is_owner=False,
-        project=project,
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.post(f"/projects/{project.b64id}/stories/tags", json=data)
     assert response.status_code == 403, response.data
 
@@ -200,15 +197,14 @@ async def test_update_story_tag_user_without_permissions(client, project_templat
     response = await client.patch(f"/stories/tags/{story_tag.b64id}", json=data)
     assert response.status_code == 401, response.data
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_STORY.value],
-        is_owner=False,
+    membership = await f.create_member(
         project=project,
+        permissions=[
+            ProjectPermissions.VIEW_STORY.value,
+        ],
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.patch(f"/stories/tags/{story_tag.b64id}", json=data)
     assert response.status_code == 403, response.data
 
@@ -239,15 +235,14 @@ async def test_delete_story_tag_user_without_permissions(client, project_templat
     response = await client.delete(f"/stories/tags/{story_tag.b64id}")
     assert response.status_code == 401, response.data
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_STORY.value],
-        is_owner=False,
+    membership = await f.create_member(
         project=project,
+        permissions=[
+            ProjectPermissions.VIEW_STORY.value,
+        ],
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.delete(f"/stories/tags/{story_tag.b64id}")
     assert response.status_code == 403, response.data
 
@@ -322,15 +317,14 @@ async def test_create_story_tag_assignment_user_without_permissions(
     )
     assert response.status_code == 401, response.data
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_STORY.value],
-        is_owner=False,
+    membership = await f.create_member(
         project=project,
+        permissions=[
+            ProjectPermissions.VIEW_STORY.value,
+        ],
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.post(
         f"/projects/{project.b64id}/stories/{story.ref}/tags", json=data
     )
@@ -384,15 +378,14 @@ async def test_delete_story_tag_assignment_user_without_permissions(
     )
     assert response.status_code == 401, response.data
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_STORY.value],
-        is_owner=False,
+    membership = await f.create_member(
         project=project,
+        permissions=[
+            ProjectPermissions.VIEW_STORY.value,
+        ],
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.delete(
         f"/projects/{project.b64id}/stories/{story.ref}/tags/{story_tag.b64id}"
     )
@@ -429,15 +422,9 @@ async def test_list_story_tags_user_without_permissions(client, project_template
     response = await client.get(f"/projects/{project.b64id}/stories/tags")
     assert response.status_code == 401, response.data
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.get(f"/projects/{project.b64id}/stories/tags")
     assert response.status_code == 403, response.data
 
@@ -447,15 +434,16 @@ async def test_list_story_tags_with_modify_project_but_no_view_story(
 ):
     project = await f.create_project(project_template)
     await f.create_story_tag(project=project, label="Bug")
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODIFY_PROJECT.value],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    membership = await f.create_member(
+        project=project,
+        permissions=[
+            ProjectPermissions.VIEW_STORY.value,
+            ProjectPermissions.MODIFY_PROJECT.value,
+        ],
+    )
+
+    client.login(membership.user)
     response = await client.get(f"/projects/{project.b64id}/stories/tags")
     assert response.status_code == 200, response.data
     assert [tag["label"] for tag in response.data["data"]] == ["Bug"]
