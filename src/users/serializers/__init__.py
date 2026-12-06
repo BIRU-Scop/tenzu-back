@@ -25,6 +25,7 @@ from projects.projects.serializers.nested import (
     ProjectLinkNestedSerializer,
     ProjectNestedSerializer,
 )
+from users.serializers.mixins import UserAvatarBaseSerializer  # noqa
 from users.serializers.nested import UserNestedSerializer
 from workspaces.invitations.serializers.nested import (
     WorkspaceInvitationNestedSerializer,
@@ -34,11 +35,7 @@ from workspaces.workspaces.serializers.nested import WorkspaceNestedSerializer
 
 class UserSerializer(UserNestedSerializer):
     lang: constr(to_lower=True)
-
-
-class UserSearchSerializer(UserNestedSerializer):
-    user_is_member: bool | None = None
-    user_has_pending_invitation: bool | None = None
+    auto_save_message_is_read: bool
 
 
 class VerificationInfoSerializer(BaseSchema):

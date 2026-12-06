@@ -208,18 +208,9 @@ async def test_get_project_200_ok_being_project_member_without_view_workflows(
     client, project_template
 ):
     project = await f.create_project(project_template)
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
+    membership = await f.create_member(project=project, permissions=[])
 
-    user = await f.create_user()
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
-
-    client.login(user)
+    client.login(membership.user)
     response = await client.get(f"/projects/{project.b64id}")
     assert response.status_code == 200, response.data["data"]
     res = response.data["data"]
@@ -230,18 +221,11 @@ async def test_get_project_200_ok_being_project_member_without_view_workflows(
 
 async def test_get_project_200_ok_being_project_member(client, project_template):
     project = await f.create_project(project_template)
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.VIEW_WORKFLOW.value]
     )
 
-    pj_member = await f.create_user()
-    await f.create_project_membership(
-        user=pj_member, project=project, role=general_member_role
-    )
-
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.get(f"/projects/{project.b64id}")
     assert response.status_code == 200, response.data["data"]
     res = response.data["data"]
@@ -324,18 +308,11 @@ async def test_get_project_logo_file_200_ok_owner(client, project_template):
 async def test_get_project_logo_200_ok_being_project_member(client, project_template):
     image = f.build_image_file("logo")
     project = await f.create_project(project_template, logo=image)
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.VIEW_WORKFLOW.value]
     )
 
-    pj_member = await f.create_user()
-    await f.create_project_membership(
-        user=pj_member, project=project, role=general_member_role
-    )
-
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.get(f"/projects/{project.b64id}/logo?last_mod=")
     assert response.status_code == 200, response.data["data"]
 
@@ -389,7 +366,7 @@ async def test_get_project_logo_file_404_no_logo(client, project_template):
     assert response.status_code == 404, response.data
 
 
-async def test_get_project_logo_file_422_Wrong_formato(client, project_template):
+async def test_get_project_logo_file_422_wrong_format(client, project_template):
     image = f.build_image_file("logo")
     project = await f.create_project(project_template, logo=image)
 
@@ -470,6 +447,8 @@ async def test_update_project_files_200_ok_delete_logo(client, project_template)
     assert updated_project["name"] == "New name"
     assert updated_project["description"] == "new description"
     assert not updated_project["logo"]
+    await project.arefresh_from_db(fields={"logo"})
+    assert project.logo == ""
 
 
 async def test_update_project_200_ok_delete_description(client, project_template):
@@ -505,20 +484,13 @@ async def test_update_project_422_empty_name(client, project_template):
 
 async def test_update_project_200_ok_member(client, project_template):
     project = await f.create_project(project_template)
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODIFY_PROJECT.value],
-        is_owner=False,
-        project=project,
-    )
-
-    user = await f.create_user()
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.MODIFY_PROJECT.value]
     )
 
     data = {"name": "new name"}
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.patch(f"/projects/{project.b64id}", data=data)
     assert response.status_code == 200, response.data["data"]
     res = response.data["data"]
@@ -531,19 +503,10 @@ async def test_update_project_403_forbidden_member_without_permissions(
     client, project_template
 ):
     project = await f.create_project(project_template)
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
+    membership = await f.create_member(project=project, permissions=[])
 
-    user = await f.create_user()
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
-
-    data = {"name": "new name"}
-    client.login(user)
+    data = {"name": "new nmembership.ame"}
+    client.login(membership.user)
     response = await client.patch(f"/projects/{project.b64id}", data=data)
     assert response.status_code == 403, response.data
 
@@ -614,17 +577,10 @@ async def test_delete_project_204_no_content_being_proj_member(
     client, project_template
 ):
     project = await f.create_project(project_template)
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.DELETE_PROJECT.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.DELETE_PROJECT.value]
     )
-
-    user = await f.create_user()
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
-    client.login(user)
+    client.login(membership.user)
     response = await client.delete(f"/projects/{project.b64id}")
     assert response.status_code == 204, response.data
 
@@ -633,18 +589,9 @@ async def test_delete_project_403_forbidden_member_without_permissions(
     client, project_template
 ):
     project = await f.create_project(project_template)
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
+    membership = await f.create_member(project=project, permissions=[])
 
-    user = await f.create_user()
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
-
-    client.login(user)
+    client.login(membership.user)
     response = await client.delete(f"/projects/{project.b64id}")
     assert response.status_code == 403, response.data
 

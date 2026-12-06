@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -17,4 +17,6 @@
 #
 # You can contact BIRU at ask@biru.sh
 
-from events.event_manager import manager as events_manager  # n
+from events.event_manager import manager as events_manager
+
+__all__ = ["events_manager"]

@@ -1,4 +1,4 @@
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -25,6 +25,7 @@ from permissions import (
 )
 from permissions.choices import WorkspacePermissions
 from tests.utils import factories as f
+from workspaces.memberships.permissions import HasOverlappingWorkspace
 
 
 @pytest.mark.django_db()
@@ -153,3 +154,33 @@ async def test_check_permission_can_modify_workspaces_membership():
     )
     with pytest.raises(ex.ForbiddenError):
         await check_permissions(permissions=permissions, user=user1, obj=membership1)
+
+
+@pytest.mark.django_db()
+async def test_check_permission_has_overlapping_workspace():
+    user1 = await f.create_user()
+    user2 = await f.create_user()
+    workspace = await f.create_workspace(name="workspace", created_by=user1)
+    await f.create_workspace(name="workspace2", created_by=user2)
+
+    permissions = HasOverlappingWorkspace()
+
+    with pytest.raises(ex.ForbiddenError):
+        await check_permissions(permissions=permissions, user=user1, obj=None)
+
+    with pytest.raises(ex.ForbiddenError):
+        await check_permissions(permissions=permissions, user=user1, obj=user2)
+
+    # works when checking user with themself
+    assert (
+        await check_permissions(permissions=permissions, user=user1, obj=user1) is None
+    )
+
+    # add user2 to user1's workspace
+    member_role = await workspace.roles.aget(slug="member")
+    await f.create_workspace_membership(
+        user=user2, workspace=workspace, role=member_role
+    )
+    assert (
+        await check_permissions(permissions=permissions, user=user1, obj=user2) is None
+    )

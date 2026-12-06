@@ -20,7 +20,7 @@
 from enum import Enum
 from typing import Any
 
-from pydantic import BaseModel, Field, PositiveInt
+from pydantic import BaseModel, Field, PositiveFloat, PositiveInt
 
 
 class PubSubBackendChoices(Enum):
@@ -42,4 +42,13 @@ class EventsSettings(BaseModel):
     REDIS_DATABASE: int = 0
     REDIS_OPTIONS: dict[str, str | int] = Field(default_factory=dict)
     REDIS_CHANNEL_OPTIONS: dict[str, Any] = Field(default_factory=dict)
-    DEBOUNCE_SAVE_DELAY: PositiveInt = 2
+    # Settings for the collaboration consumer
+    COLLABORATION_FLUSH_DELAY: PositiveFloat = 1
+    COLLABORATION_FLUSH_MAX_WAIT: PositiveFloat = 5
+    COLLABORATION_FLUSH_RETRIES: PositiveInt = 3
+    COLLABORATION_FLUSH_RETRY_DELAY_SECONDS: PositiveInt = 1
+    COLLABORATION_PERMISSION_TTL: PositiveInt = 30
+    COLLABORATION_COMPACTION_THRESHOLD: PositiveInt = 100
+    COLLABORATION_COMPACTION_RETRY_MAX_ATTEMPTS: PositiveInt = 3
+    COLLABORATION_SIGNIN_TIMEOUT: PositiveFloat = 10
+    COLLABORATION_SIGNIN_MAX_PENDING_MESSAGES: PositiveInt = 16

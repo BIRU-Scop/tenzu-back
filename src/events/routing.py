@@ -15,7 +15,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
-from django.urls import path, re_path
+from django.urls import path
 
 from . import consumers
 

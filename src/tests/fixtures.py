@@ -21,4 +21,5 @@ from tests.utils.logging import correlation_id  # noqa
 from tests.utils.testclient import client, sync_client, ssr_client  # noqa
 from tests.utils.taskqueue import in_memory_app, tqmanager  # noqa
 from tests.projects.projects.fixtures import project_template  # noqa
+from tests.stories.stories.fixtures import story  # noqa
 from tests.feeds.fixtures import empty_feed_items  # noqa

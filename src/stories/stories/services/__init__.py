@@ -20,18 +20,30 @@
 from typing import Any
 from uuid import UUID
 
+from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.db.models import QuerySet
+from procrastinate.exceptions import AlreadyEnqueued
+from pycrdt import Doc
 
 from base.repositories.neighbors import Neighbor
 from comments import services as comments_services
+from commons.utils.async_func import (
+    transaction_atomic_async,
+    transaction_on_commit_async,
+)
 from commons.utils.ordering import DEFAULT_ORDER_OFFSET, calculate_offset
 from ninja_jwt.utils import aware_utcnow
 from projects.projects.models import Project
 from stories.stories import events as stories_events
 from stories.stories import notifications as stories_notifications
 from stories.stories import repositories as stories_repositories
-from stories.stories.models import Story
-from stories.stories.repositories import ASSIGNEE_IDS_ANNOTATION, TAG_IDS_ANNOTATION
+from stories.stories.models import Story, StoryDescriptionUpdate
+from stories.stories.repositories import (
+    ASSIGNEE_IDS_ANNOTATION,
+    TAG_IDS_ANNOTATION,
+    _is_story_foreign_key_violation,
+)
 from stories.stories.serializers import (
     ReorderStoriesSerializer,
     StoryDetailSerializer,
@@ -53,7 +65,6 @@ async def create_story(
     status_id: UUID,
     user: User,
     title: str,
-    description: str | None,
 ) -> StoryDetailSerializer:
     # Validate data
     try:
@@ -69,7 +80,6 @@ async def create_story(
     # Create story
     story = await stories_repositories.create_story(
         title=title,
-        description=description,
         project_id=project.id,
         workflow_id=workflow.id,
         status_id=workflow_status.id,
@@ -153,7 +163,6 @@ async def get_story_detail(
             "status",
             "project__workspace",
             "title_updated_by",
-            "description_updated_by",
         ],
         get_assignees=True,
     )
@@ -183,8 +192,6 @@ async def get_story_detail(
         next=neighbors.next,
         title_updated_by=story.title_updated_by,
         title_updated_at=story.title_updated_at,
-        description_updated_by=story.description_updated_by,
-        description_updated_at=story.description_updated_at,
         total_comments=total_not_deleted_comments,
     )
 
@@ -270,12 +277,6 @@ async def _validate_and_process_values_to_update(
         output.update(
             title_updated_by=updated_by,
             title_updated_at=aware_utcnow(),
-        )
-
-    if "description" in output:
-        output.update(
-            description_updated_by=updated_by,
-            description_updated_at=aware_utcnow(),
         )
 
     workflow_id = output.pop("workflow_id", None)
@@ -501,3 +502,97 @@ async def delete_story(story: Story, deleted_by: User) -> bool:
         )
         return True
     return False
+
+
+##########################################################
+# story description state and update log (async, called by the consumer)
+##########################################################
+
+
+def replay_description(checkpoint: bytes, updates: list[bytes]) -> Doc:
+    doc = Doc()
+    if checkpoint:
+        doc.apply_update(checkpoint)
+    for update in updates:
+        doc.apply_update(update)
+    return doc
+
+
+async def get_story_description_doc(story: Story) -> Doc:
+    # fetching order is important in case of a concurrent compaction
+    # by fetching updates first, at worse we get redondant information, but we don't lose any
+    updates = await stories_repositories.list_story_description_updates(
+        story_id=story.id
+    )
+    document = await stories_repositories.get_story_description_document(
+        story_id=story.id
+    )
+    return replay_description(
+        checkpoint=document.checkpoint if document else b"",
+        updates=[row.update for row in updates],
+    )
+
+
+async def append_story_description_update(
+    story: Story, update: bytes
+) -> StoryDescriptionUpdate:
+    from stories.stories import tasks as stories_tasks
+
+    async def defer_compaction() -> None:
+        lock_key = f"compact-story-description-document-{story.b64id}"
+        try:
+            await stories_tasks.compact_story_description_document.configure(
+                queueing_lock=lock_key, lock=lock_key
+            ).defer_async(story_id=story.b64id)
+        except AlreadyEnqueued:
+            pass
+
+    try:
+        async with transaction_atomic_async():
+            row = await stories_repositories.create_story_description_update(
+                story_id=story.id, update=update
+            )
+            count = await stories_repositories.count_story_description_updates(
+                story_id=story.id
+            )
+            if count > settings.EVENTS_COLLABORATION_COMPACTION_THRESHOLD:
+                await transaction_on_commit_async(defer_compaction)()
+    except IntegrityError as e:
+        if _is_story_foreign_key_violation(e):
+            raise ex.StoryNoLongerExistsError(
+                f"Story {story.id} was deleted during the collaboration session"
+            ) from e
+        raise
+    return row
+
+
+##########################################################
+# compact story description document (sync, called by the task)
+##########################################################
+
+
+def compact_story_description_document(story_id: UUID) -> int:
+    with transaction.atomic():
+        document = (
+            stories_repositories.get_or_create_story_description_document_for_update(
+                story_id=story_id
+            )
+        )
+        if document is None:
+            return 0
+        updates = stories_repositories.list_story_description_updates_sync(
+            story_id=story_id
+        )
+        if not updates:
+            return 0
+        checkpoint = replay_description(
+            checkpoint=document.checkpoint,
+            updates=[row.update for row in updates],
+        ).get_update()
+        stories_repositories.update_story_description_document_checkpoint(
+            story_id=story_id, checkpoint=checkpoint
+        )
+        stories_repositories.delete_story_description_updates(
+            ids=[row.id for row in updates]
+        )
+    return len(updates)

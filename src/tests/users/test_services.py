@@ -856,13 +856,73 @@ async def test_update_user_ok(tqmanager):
 
     with (
         patch("users.services.users_repositories", autospec=True) as fake_users_repo,
+        patch("users.services.users_events", autospec=True) as fake_users_events,
+        patch_db_transaction(),
     ):
+        fake_users_repo.update_user.return_value = user
         await services.update_user(
-            user=user, full_name=new_full_name, lang=new_lang, password=""
+            user=user,
+            password="",
+            values={"full_name": new_full_name, "lang": new_lang},
         )
 
+        assert len(tqmanager.pending_jobs) == 0
         fake_users_repo.update_user.assert_awaited_once_with(
             user=user, values={"full_name": new_full_name, "lang": new_lang}
+        )
+        fake_users_events.emit_event_when_user_is_updated.assert_awaited_once_with(
+            user=user
+        )
+
+
+async def test_update_user_ok_with_new_avatar(tqmanager):
+    user = f.build_user()
+    new_avatar = f.build_image_uploadfile()
+    values = {"full_name": "new name", "avatar": new_avatar}
+
+    with (
+        patch("users.services.users_repositories", autospec=True) as fake_users_repo,
+        patch("users.services.users_events", autospec=True) as fake_users_events,
+        patch_db_transaction(),
+    ):
+        fake_users_repo.update_user.return_value = user
+        await services.update_user(
+            user=user,
+            password="",
+            values=values,
+        )
+        fake_users_repo.update_user.assert_awaited_once_with(user=user, values=values)
+        assert len(tqmanager.pending_jobs) == 0
+        fake_users_events.emit_event_when_user_is_updated.assert_awaited_once_with(
+            user=user
+        )
+
+
+async def test_update_user_ok_with_avatar_replacement(tqmanager):
+    avatar = f.build_image_uploadfile()
+    user = f.build_user(avatar=avatar)
+    new_avatar = f.build_image_uploadfile()
+    values = {"full_name": "new name", "avatar": new_avatar}
+
+    with (
+        patch("users.services.users_repositories", autospec=True) as fake_users_repo,
+        patch("users.services.users_events", autospec=True) as fake_users_events,
+        patch_db_transaction(),
+    ):
+        fake_users_repo.update_user.return_value = user
+        await services.update_user(
+            user=user,
+            password="",
+            values=values,
+        )
+        fake_users_repo.update_user.assert_awaited_once_with(user=user, values=values)
+        assert len(tqmanager.pending_jobs) == 1
+        job = tqmanager.pending_jobs[0]
+        assert "delete_old_avatar" in job["task_name"]
+        assert "file_name" in job["args"]
+        assert job["args"]["file_name"] == avatar.name
+        fake_users_events.emit_event_when_user_is_updated.assert_awaited_once_with(
+            user=user
         )
 
 
@@ -871,8 +931,9 @@ async def test_update_user_ok(tqmanager):
 #####################################################################
 
 
-async def test_delete_user_success():
-    user = f.build_user(username="user", is_active=True)
+async def test_delete_user_success(tqmanager):
+    avatar = f.build_image_file()
+    user = f.build_user(username="user", is_active=True, avatar=avatar)
     user2 = f.build_user(username="user2", is_active=True)
 
     ws1 = f.build_workspace(created_by=user)
@@ -1090,6 +1151,12 @@ async def test_delete_user_success():
             user=user
         )
         assert deleted_user == 1
+
+        assert len(tqmanager.pending_jobs) == 1
+        job = tqmanager.pending_jobs[0]
+        assert "delete_old_avatar" in job["task_name"]
+        assert "file_name" in job["args"]
+        assert job["args"]["file_name"] == avatar.name
 
 
 async def test_delete_user_error_only_owner():

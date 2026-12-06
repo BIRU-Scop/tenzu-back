@@ -21,11 +21,9 @@
 import pytest
 from pydantic import ValidationError
 
-from base.serializers import BaseSchema
 from commons.utils.colors import NUM_COLORS
 from projects.projects.api.validators import (
     CreateProjectValidator,
-    LogoField,
     UpdateProjectValidator,
 )
 from tests.utils import factories as f
@@ -34,10 +32,6 @@ from tests.utils.utils import check_validation_errors
 ##########################################################
 # ProjectValidator
 ##########################################################
-
-
-class LogoValidator(BaseSchema):
-    logo: LogoField | None
 
 
 def test_validate_create_user_wrong_not_all_required_fields():
@@ -89,47 +83,6 @@ def test_valid_project():
 
     assert project.name == name
     assert project.color == color
-
-
-def test_validate_logo_content_type():
-    color = 1
-    logo = f.build_string_uploadfile()
-
-    with pytest.raises(ValidationError) as validations_errors:
-        # noinspection PyArgumentList
-        LogoValidator(logo=logo)
-
-    expected_error_fields = [
-        "logo",
-    ]
-    expected_error_messages = [
-        "Value error, Invalid image content type",
-    ]
-    check_validation_errors(
-        validations_errors, expected_error_fields, expected_error_messages
-    )
-
-
-def test_validate_logo_content():
-    color = 1
-    logo = f.build_string_uploadfile(content_type="image/png")
-
-    with pytest.raises(ValidationError) as validations_errors:
-        # noinspection PyArgumentList
-        LogoValidator(logo=logo)
-
-    expected_error_fields = ["logo"]
-    expected_error_messages = ["Value error, Invalid image content"]
-    check_validation_errors(
-        validations_errors, expected_error_fields, expected_error_messages
-    )
-
-
-def test_validate_logo_empty():
-    logo = ""
-
-    # noinspection PyArgumentList
-    LogoValidator(logo=logo)
 
 
 ##########################################################

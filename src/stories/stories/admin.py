@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -34,7 +34,6 @@ class StoryAdmin(admin.ModelAdmin):
                     "id",
                     "ref",
                     "title",
-                    "description",
                     "order",
                     "project",
                     "workflow",
@@ -51,8 +50,6 @@ class StoryAdmin(admin.ModelAdmin):
                     "created_at",
                     "title_updated_by",
                     "title_updated_at",
-                    "description_updated_by",
-                    "description_updated_at",
                 ),
             },
         ),
@@ -64,8 +61,6 @@ class StoryAdmin(admin.ModelAdmin):
         "created_at",
         "title_updated_by",
         "title_updated_at",
-        "description_updated_by",
-        "description_updated_at",
     )
     list_display = [
         "ref",
@@ -81,7 +76,6 @@ class StoryAdmin(admin.ModelAdmin):
         "id",
         "ref",
         "title",
-        "description",
         "project__name",
         "workflow__name",
     ]
