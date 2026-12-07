@@ -5,6 +5,7 @@ pytest
 pytest-cov
 pytest-django
 pytest-asyncio
+pytest-django-asyncio  # waiting for https://github.com/pytest-dev/pytest-django/pull/1223 to remove
 pytest-xdist[psutil]
 pytest-rerunfailures
 factory-boy
@@ -17,6 +18,5 @@ mypy
 # Typing stubs
 django-stubs  # django
 types-python-slugify  # python-slugify
-types-redis  # redis
 types-redis  # redis
 types-Pillow # Pillow/PIL

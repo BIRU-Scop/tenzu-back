@@ -88,5 +88,5 @@ def in_memory_app(request):
 
 
 @pytest.fixture
-def tqmanager(in_memory_app) -> TestTasksQueueManager:
+def tqmanager(in_memory_app: App) -> TestTasksQueueManager:
     return TestTasksQueueManager(in_memory_app)

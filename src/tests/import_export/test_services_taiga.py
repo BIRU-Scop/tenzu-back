@@ -20,7 +20,6 @@ import uuid
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
-import orjson
 import pytest
 from django.contrib.contenttypes.models import ContentType
 from django.core.files.uploadedfile import UploadedFile
@@ -89,7 +88,7 @@ from tests.utils.yjs import make_text_updates, read_text
 from workflows.models import Workflow, WorkflowStatus
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 async def test_do_import_project_no_kanban(tqmanager: TestTasksQueueManager, caplog):
     workspace = await f.create_workspace()
     source_path = (
@@ -264,7 +263,7 @@ async def test_do_import_project_fail_if_no_retry_attempt_left():
     assert project_importation.extra_data["error_code"]
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 @override_settings(**{"MAX_NUM_WORKFLOWS": 1, "MAX_UPLOAD_FILE_SIZE": 100 * MEGABYTE})
 async def test_do_import_project_complete(tqmanager: TestTasksQueueManager, caplog):
     workspace = await f.create_workspace()
@@ -309,7 +308,7 @@ async def test_do_import_project_complete(tqmanager: TestTasksQueueManager, capl
     assert not caplog.records
 
 
-@pytest.mark.django_db
+@pytest.mark.django_db(transaction=True, serialized_rollback=True)
 @override_settings(**{"MAX_UPLOAD_FILE_SIZE": 1, "MAX_STORY_TAGS_PER_PROJECT": 1})
 async def test_do_import_project_complete_with_warnings(
     tqmanager: TestTasksQueueManager, caplog
