@@ -1699,7 +1699,7 @@ async def test_update_is_written_when_compaction_already_scheduled(
     row = f.build_story_description_update(story=story)
     lock_key = f"compact-story-description-document-{story.b64id}"
     await stories_tasks.compact_story_description_document.configure(
-        queueing_lock=lock_key, lock=lock_key
+        queueing_lock=lock_key, lock=lock_key, lock_mode="mutex"
     ).defer_async(story_id=story.b64id)
 
     with (

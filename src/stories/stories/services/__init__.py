@@ -520,7 +520,7 @@ def replay_description(checkpoint: bytes, updates: list[bytes]) -> Doc:
 
 async def get_story_description_doc(story: Story) -> Doc:
     # fetching order is important in case of a concurrent compaction
-    # by fetching updates first, at worse we get redondant information, but we don't lose any
+    # by fetching updates first, at worse we get redundant information, but we don't lose any
     updates = await stories_repositories.list_story_description_updates(
         story_id=story.id
     )
@@ -542,7 +542,7 @@ async def append_story_description_update(
         lock_key = f"compact-story-description-document-{story.b64id}"
         try:
             await stories_tasks.compact_story_description_document.configure(
-                queueing_lock=lock_key, lock=lock_key
+                queueing_lock=lock_key, lock=lock_key, lock_mode="mutex"
             ).defer_async(story_id=story.b64id)
         except AlreadyEnqueued:
             pass
