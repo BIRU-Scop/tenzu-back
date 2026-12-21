@@ -21,7 +21,7 @@ from django.utils import timezone
 
 from feeds.migrations._data import apply_release
 
-TITLE = "v3.2.1"
+TITLE = "v3.2.2"
 CONTENT = "- User avatar: chose your own unique way to be seen\n- Real time for user update: see instantaneously when any user changes their name or gets deleted\n- Signing and collaboration flow: several technical update to stabilise the system and enhance the user experience\n"
 ACTION_TITLE = "Read the article"
 ACTION_URL = "https://tenzu.net/blog/logbook-14-user-avatars-and-stabilisation"
