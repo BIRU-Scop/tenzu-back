@@ -32,14 +32,12 @@ Title = Annotated[
 
 class CreateStoryValidator(BaseValidatorSchema):
     title: Title
-    description: str | None = None
     status_id: B64UUID
 
 
 class UpdateStoryValidator(BaseValidatorSchema):
     version: PositiveInt
     title: Title | None = None
-    description: str | None = None
     status_id: B64UUID | None = None
     workflow_id: B64UUID | None = None
 

@@ -21,6 +21,7 @@ from uuid import uuid1
 import pytest
 from pydantic import AfterValidator, BaseModel, ValidationError
 
+from base.serializers import BaseSchema
 from commons.utils.uuid import encode_uuid_to_b64str
 from commons.validators import (
     B64UUID,
@@ -30,6 +31,9 @@ from commons.validators import (
     StrNotEmpty,
     UniqueInListValidator,
 )
+from commons.validators.fields.images import ImageField
+from tests.utils import factories as f
+from tests.utils.utils import check_validation_errors
 
 #########################################################
 # LanguageCode
@@ -179,3 +183,51 @@ def test_lower_case():
     m = LowerEmailStrModel(x=email)
 
     assert m.x == "1user@tenzu.demo"
+
+
+#########################################################
+# Image
+#########################################################
+
+
+class ImageValidator(BaseSchema):
+    image: ImageField | None
+
+
+def test_validate_image_content_type():
+    image = f.build_string_uploadfile()
+
+    with pytest.raises(ValidationError) as validations_errors:
+        # noinspection PyArgumentList
+        ImageValidator(image=image)
+
+    expected_error_fields = [
+        "image",
+    ]
+    expected_error_messages = [
+        "Value error, Invalid image content type",
+    ]
+    check_validation_errors(
+        validations_errors, expected_error_fields, expected_error_messages
+    )
+
+
+def test_validate_image_content():
+    image = f.build_string_uploadfile(content_type="image/png")
+
+    with pytest.raises(ValidationError) as validations_errors:
+        # noinspection PyArgumentList
+        ImageValidator(image=image)
+
+    expected_error_fields = ["image"]
+    expected_error_messages = ["Value error, Invalid image content"]
+    check_validation_errors(
+        validations_errors, expected_error_fields, expected_error_messages
+    )
+
+
+def test_validate_image_empty():
+    image = ""
+
+    # noinspection PyArgumentList
+    ImageValidator(image=image)

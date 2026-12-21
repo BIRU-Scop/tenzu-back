@@ -412,6 +412,7 @@ async def test_update_project_ok(tqmanager):
         patch(
             "projects.projects.services.projects_events", autospec=True
         ) as fake_projects_events,
+        patch_db_transaction(),
     ):
         await services.update_project(project=project, updated_by=user, values=values)
         fake_pj_repo.update_project.assert_awaited_once_with(
@@ -445,6 +446,7 @@ async def test_update_project_ok_with_new_logo(tqmanager):
         patch(
             "projects.projects.services.projects_events", autospec=True
         ) as fake_projects_events,
+        patch_db_transaction(),
     ):
         await services.update_project(project=project, updated_by=user, values=values)
         fake_pj_repo.update_project.assert_awaited_once_with(
@@ -479,6 +481,7 @@ async def test_update_project_ok_with_logo_replacement(tqmanager):
         patch(
             "projects.projects.services.projects_events", autospec=True
         ) as fake_projects_events,
+        patch_db_transaction(),
     ):
         await services.update_project(project=project, updated_by=user, values=values)
         fake_pj_repo.update_project.assert_awaited_once_with(

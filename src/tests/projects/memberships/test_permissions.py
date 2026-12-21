@@ -1,4 +1,4 @@
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -55,40 +55,36 @@ async def test_check_permission_is_project_member(project_template):
 
 @pytest.mark.django_db()
 async def test_check_permission_has_project_permission(project_template):
-    user1 = await f.create_user()
-    user2 = await f.create_user()
+    owner_user = await f.create_user()
     not_member_user = await f.create_user()
     project = await f.create_project(
-        project_template, name="project1", created_by=user1
+        project_template, name="project1", created_by=owner_user
     )
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_STORY.value],
-        is_owner=False,
-        project=project,
-    )
-    membership = await f.create_project_membership(
-        user=user2, project=project, role=pj_role
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.VIEW_STORY.value]
     )
 
     permissions = HasPermission("project", ProjectPermissions.VIEW_STORY)
 
-    # user1 is pj-owner
+    # owner_user is pj-owner
     assert (
-        await check_permissions(permissions=permissions, user=user1, obj=project)
+        await check_permissions(permissions=permissions, user=owner_user, obj=project)
         is None
     )
-    assert user1.project_role.is_owner
-    user1.project_role = None
+    assert owner_user.project_role.is_owner
+    owner_user.project_role = None
     # user2 isn't pj-owner but has permission
     assert (
-        await check_permissions(permissions=permissions, user=user2, obj=project)
+        await check_permissions(
+            permissions=permissions, user=membership.user, obj=project
+        )
         is None
     )
-    assert user2.project_role == pj_role
+    assert membership.user.project_role == membership.role
     # error cases
     # empty obj
     with pytest.raises(ex.ForbiddenError):
-        await check_permissions(permissions=permissions, user=user1, obj=None)
+        await check_permissions(permissions=permissions, user=owner_user, obj=None)
     # not a member
     with pytest.raises(ex.ForbiddenError):
         await check_permissions(
@@ -97,32 +93,40 @@ async def test_check_permission_has_project_permission(project_template):
     # wrong model
     permissions = HasPermission("workspace", ProjectPermissions.VIEW_STORY)
     with pytest.raises(ValueError):
-        await check_permissions(permissions=permissions, user=user2, obj=project)
+        await check_permissions(
+            permissions=permissions, user=membership.user, obj=project
+        )
 
     permissions = HasPermission("project", ProjectPermissions.CREATE_STORY)
-    # user1 is pj-owner
+    # owner_user is pj-owner
     assert (
-        await check_permissions(permissions=permissions, user=user1, obj=project)
+        await check_permissions(permissions=permissions, user=owner_user, obj=project)
         is None
     )
-    assert user1.project_role.is_owner
-    # user2 isn't pj-owner and doesn't have permission
+    assert owner_user.project_role.is_owner
+    # membership.user isn't pj-owner and doesn't have permission
     with pytest.raises(ex.ForbiddenError):
-        await check_permissions(permissions=permissions, user=user2, obj=project)
+        await check_permissions(
+            permissions=permissions, user=membership.user, obj=project
+        )
 
     # check on related model
     permissions = HasPermission(
         "project", ProjectPermissions.VIEW_STORY, access_fields="project"
     )
     assert (
-        await check_permissions(permissions=permissions, user=user2, obj=pj_role)
+        await check_permissions(
+            permissions=permissions, user=membership.user, obj=membership.role
+        )
         is None
     )
     permissions = HasPermission(
         "project", ProjectPermissions.VIEW_STORY, access_fields=("role", "project")
     )
     assert (
-        await check_permissions(permissions=permissions, user=user2, obj=membership)
+        await check_permissions(
+            permissions=permissions, user=membership.user, obj=membership
+        )
         is None
     )
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024-2025 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -116,30 +116,6 @@ class TitleUpdatedMetaInfoMixin(models.Model):
         null=True,
         blank=True,
         verbose_name="title updated at",
-    )
-
-    class Meta:
-        abstract = True
-
-
-#######################################################
-# Description
-#######################################################
-
-
-class DescriptionUpdatedMetaInfoMixin(models.Model):
-    description_updated_by = models.ForeignKey(
-        "users.User",
-        null=True,
-        blank=True,
-        on_delete=models.SET_NULL,
-        verbose_name="description updated by",
-        related_name="%(app_label)s_%(class)s_description_updated_by",
-    )
-    description_updated_at = models.DateTimeField(
-        null=True,
-        blank=True,
-        verbose_name="description updated at",
     )
 
     class Meta:

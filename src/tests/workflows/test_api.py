@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024-2025 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -41,15 +41,11 @@ async def test_create_workflow_200_ok(client, project_template):
     response = await client.post(f"/projects/{project.b64id}/workflows", json=data)
     assert response.status_code == 200, response.data["data"]
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.CREATE_WORKFLOW.value]
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.post(f"/projects/{project.b64id}/workflows", json=data)
     assert response.status_code == 200, response.data["data"]
 
@@ -68,15 +64,9 @@ async def test_create_workflow_403_forbidden_no_permission(client, project_templ
     project = await f.create_project(project_template)
     data = {"name": "New workflow"}
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.post(f"/projects/{project.b64id}/workflows", json=data)
     assert response.status_code == 403, response.data
 
@@ -111,15 +101,11 @@ async def test_get_workflows_200_ok(client, project_template):
     response = await client.get(f"/projects/{project.b64id}/workflows")
     assert response.status_code == 200, response.data["data"]
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.VIEW_WORKFLOW.value]
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.get(f"/projects/{project.b64id}/workflows")
     assert response.status_code == 200, response.data["data"]
 
@@ -136,15 +122,9 @@ async def test_get_workflows_403_forbidden_not_member(client, project_template):
 async def test_get_workflows_403_forbidden_no_permission(client, project_template):
     project = await f.create_project(project_template)
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.get(f"/projects/{project.b64id}/workflows")
     assert response.status_code == 403, response.data
 
@@ -176,15 +156,11 @@ async def test_get_workflow_200_ok(client, project_template):
     response = await client.get(f"/workflows/{workflow.b64id}")
     assert response.status_code == 200, response.data["data"]
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.VIEW_WORKFLOW.value]
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.get(f"/workflows/{workflow.b64id}")
     assert response.status_code == 200, response.data["data"]
 
@@ -203,15 +179,9 @@ async def test_get_workflow_403_forbidden_no_permission(client, project_template
     project = await f.create_project(project_template)
     workflow = await f.create_workflow(project=project)
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.get(f"/workflows/{workflow.b64id}")
     assert response.status_code == 403, response.data
 
@@ -247,15 +217,11 @@ async def test_get_workflow_by_slug_200_ok(client, project_template):
     )
     assert response.status_code == 200, response.data["data"]
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.VIEW_WORKFLOW.value]
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.get(
         f"/projects/{project.b64id}/workflows/by_slug/{workflow.slug}"
     )
@@ -280,15 +246,9 @@ async def test_get_workflow_by_slug_403_forbidden_no_permission(
     project = await f.create_project(project_template)
     workflow = await f.create_workflow(project=project)
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.get(
         f"/projects/{project.b64id}/workflows/by_slug/{workflow.slug}"
     )
@@ -346,15 +306,11 @@ async def test_update_workflow_200_ok(client, project_template):
     response = await client.patch(f"/workflows/{workflow.b64id}", json=data)
     assert response.status_code == 200, response.data["data"]
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODIFY_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.MODIFY_WORKFLOW.value]
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.patch(f"/workflows/{workflow.b64id}", json=data)
     assert response.status_code == 200, response.data["data"]
 
@@ -375,15 +331,9 @@ async def test_update_workflow_403_forbidden_no_permission(client, project_templ
     workflow = await f.create_workflow(project=project)
     data = {"name": "updated name"}
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.patch(f"/workflows/{workflow.b64id}", json=data)
     assert response.status_code == 403, response.data
 
@@ -437,15 +387,11 @@ async def test_delete_workflow_204_ok_member_with_permission(client, project_tem
     f.build_workflow_status(workflow=target_workflow, order=1)
     f.build_workflow_status(workflow=target_workflow, order=2)
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.DELETE_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.DELETE_WORKFLOW.value]
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.delete(
         f"/workflows/{deleted_workflow.b64id}?moveTo={target_workflow.b64id}"
     )
@@ -466,15 +412,9 @@ async def test_delete_workflow_403_forbidden_no_permission(client, project_templ
     project = await f.create_project(project_template)
     workflow = await f.create_workflow(project=project)
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.delete(f"/workflows/{workflow.b64id}")
     assert response.status_code == 403, response.data
 
@@ -527,15 +467,11 @@ async def test_create_workflow_status_ok(client, project_template):
     response = await client.post(f"/workflows/{workflow.b64id}/statuses", json=data)
     assert response.status_code == 200, response.data["data"]
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODIFY_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.MODIFY_WORKFLOW.value]
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.post(f"/workflows/{workflow.b64id}/statuses", json=data)
     assert response.status_code == 200, response.data["data"]
 
@@ -558,15 +494,9 @@ async def test_create_workflow_status_forbidden_no_permission(client, project_te
 
     data = {"name": "Closed", "color": 5}
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.post(f"/workflows/{workflow.b64id}/statuses", json=data)
     assert response.status_code == 403, response.data
 
@@ -616,15 +546,11 @@ async def test_reorder_statuses_200_ok_with_reorder_ok(client, project_template)
 
     assert response.status_code == 200, response.data
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODIFY_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.MODIFY_WORKFLOW.value]
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.post(
         f"/workflows/{workflow.b64id}/statuses/reorder", json=data
     )
@@ -662,15 +588,9 @@ async def test_reorder_statuses_forbidden_no_permission(client, project_template
         "reorder": {"place": "before", "status_id": reorder_status.b64id},
     }
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.post(
         f"/workflows/{workflow.b64id}/statuses/reorder", json=data
     )
@@ -732,15 +652,11 @@ async def test_update_status_200_ok(client, project_template):
     )
     assert response.status_code == 200, response.data["data"]
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODIFY_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.MODIFY_WORKFLOW.value]
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.patch(
         f"/workflows/statuses/{wf_status.b64id}",
         json=data,
@@ -772,15 +688,9 @@ async def test_update_status_forbidden_no_permission(client, project_template):
 
     data = {"name": "New status name"}
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.patch(
         f"/workflows/statuses/{wf_status.b64id}",
         json=data,
@@ -862,15 +772,11 @@ async def test_delete_workflow_status_204_ok_member_with_permission(
     wf_status2 = await f.create_workflow_status(workflow=wf)
     await f.create_story(status=wf_status1, workflow=wf)
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODIFY_WORKFLOW.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.MODIFY_WORKFLOW.value]
     )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.delete(
         f"/workflows/statuses/{wf_status1.b64id}?moveTo={wf_status2.b64id}"
     )
@@ -893,15 +799,9 @@ async def test_delete_status_forbidden_no_permission(client, project_template):
     wf = await f.create_workflow(project=project)
     wf_status = await f.create_workflow_status(workflow=wf)
 
-    pj_member = await f.create_user()
-    pj_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(user=pj_member, project=project, role=pj_role)
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(pj_member)
+    client.login(membership.user)
     response = await client.delete(f"/workflows/statuses/{wf_status.b64id}")
     assert response.status_code == 403, response.data
 

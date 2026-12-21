@@ -102,8 +102,8 @@ async def list_workspace_invitations(
         filters={
             "workspace_id": workspace.id,
         },
-        select_related=["user", "workspace"],
-        order_by=["user__full_name", "email"],
+        select_related=["workspace"],
+        order_by=["email"],
         order_priorities={"status": InvitationStatus.PENDING},
     )
 

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024-2025 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -45,17 +45,12 @@ async def test_create_story_comment_ok(client, project_template):
     )
     assert response.status_code == 200, response.data["data"]
 
-    user = await f.create_user()
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_MODIFY_DELETE_COMMENT.value],
-        is_owner=False,
+    membership = await f.create_member(
         project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
+        permissions=[ProjectPermissions.CREATE_MODIFY_DELETE_COMMENT.value],
     )
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.post(
         f"/projects/{story.project.b64id}/stories/{story.ref}/comments", json=data
     )
@@ -91,20 +86,12 @@ async def test_create_story_comment_forbidden_not_member(client, project_templat
 async def test_create_story_comment_forbidden_no_permission(client, project_template):
     project = await f.create_project(project_template)
     story = await f.create_story(project=project)
-    user = await f.create_user()
 
     data = {"text": "<p>Sample comment</p>"}
 
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.post(
         f"/projects/{story.project.b64id}/stories/{story.ref}/comments", json=data
     )
@@ -168,17 +155,11 @@ async def test_list_story_comments_ok(client, project_template):
     res = response.data["data"]
     assert len(res) == 1
 
-    user = await f.create_user()
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_COMMENT.value],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.VIEW_COMMENT.value]
     )
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.get(
         f"/projects/{story.project.b64id}/stories/{story.ref}/comments"
     )
@@ -212,18 +193,10 @@ async def test_list_story_comments_forbidden_not_member(client, project_template
 async def test_list_story_comments_forbidden_no_permission(client, project_template):
     project = await f.create_project(project_template)
     story = await f.create_story(project=project)
-    user = await f.create_user()
 
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.get(
         f"/projects/{story.project.b64id}/stories/{story.ref}/comments"
     )
@@ -325,13 +298,10 @@ async def test_update_story_comment_ok_self(client):
     story = await f.create_story()
     comment = await f.create_comment(content_object=story, created_by=user)
     assert comment.modified_at is None
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_MODIFY_DELETE_COMMENT.value],
-        is_owner=False,
+    await f.create_member(
         project=story.project,
-    )
-    await f.create_project_membership(
-        user=user, project=story.project, role=general_member_role
+        permissions=[ProjectPermissions.CREATE_MODIFY_DELETE_COMMENT.value],
+        user=user,
     )
 
     data = {"text": "Updated comment"}
@@ -353,17 +323,11 @@ async def test_update_story_comment_ok_moderator(client, project_template):
 
     data = {"text": "Updated comment"}
 
-    user = await f.create_user()
-    moderator_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODERATE_COMMENT.value],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=moderator_member_role
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.MODERATE_COMMENT.value]
     )
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.patch(
         f"/stories/comments/{comment.b64id}",
         json=data,
@@ -409,20 +373,12 @@ async def test_update_story_comment_error_forbidden_no_permission(
     project = await f.create_project(project_template)
     story = await f.create_story(project=project, created_by=project.created_by)
     comment = await f.create_comment(content_object=story, created_by=story.created_by)
-    user = await f.create_user()
 
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
+    membership = await f.create_member(project=project, permissions=[])
 
     data = {"text": "Updated comment"}
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.patch(
         f"/stories/comments/{comment.b64id}",
         json=data,
@@ -435,14 +391,7 @@ async def test_update_story_comment_error_forbidden_no_permission_self(client):
     story = await f.create_story()
     comment = await f.create_comment(content_object=story, created_by=user)
 
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=story.project,
-    )
-    await f.create_project_membership(
-        user=user, project=story.project, role=general_member_role
-    )
+    await f.create_member(project=story.project, permissions=[], user=user)
 
     data = {"text": "Updated comment"}
 
@@ -513,13 +462,10 @@ async def test_delete_story_comment_ok_self(client):
     story = await f.create_story()
     comment = await f.create_comment(content_object=story, created_by=user)
     assert comment.deleted_at is None
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_MODIFY_DELETE_COMMENT.value],
-        is_owner=False,
+    await f.create_member(
         project=story.project,
-    )
-    await f.create_project_membership(
-        user=user, project=story.project, role=general_member_role
+        permissions=[ProjectPermissions.CREATE_MODIFY_DELETE_COMMENT.value],
+        user=user,
     )
 
     client.login(user)
@@ -537,17 +483,11 @@ async def test_delete_story_comment_ok_moderator(client, project_template):
     comment = await f.create_comment(content_object=story)
     assert comment.deleted_at is None
 
-    user = await f.create_user()
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODERATE_COMMENT.value],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.MODERATE_COMMENT.value]
     )
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.delete(f"/stories/comments/{comment.b64id}")
     assert response.status_code == 200, response.data["data"]
     res = response.data["data"]
@@ -584,18 +524,10 @@ async def test_delete_story_comment_error_forbidden_no_permission(
     project = await f.create_project(project_template)
     story = await f.create_story(project=project, created_by=project.created_by)
     comment = await f.create_comment(content_object=story, created_by=story.created_by)
-    user = await f.create_user()
 
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.delete(f"/stories/comments/{comment.b64id}")
     assert response.status_code == 403, response.data
 
@@ -605,14 +537,7 @@ async def test_delete_story_comment_error_forbidden_no_permission_self(client):
     story = await f.create_story()
     comment = await f.create_comment(content_object=story, created_by=user)
 
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=story.project,
-    )
-    await f.create_project_membership(
-        user=user, project=story.project, role=general_member_role
-    )
+    await f.create_member(project=story.project, permissions=[], user=user)
 
     client.login(user)
     response = await client.delete(f"/stories/comments/{comment.b64id}")

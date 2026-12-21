@@ -22,7 +22,10 @@ from asgiref.sync import async_to_sync, sync_to_async
 
 from memberships.choices import InvitationStatus
 from permissions import choices
+from projects.memberships import services as project_memberships_services
+from projects.memberships.models import ProjectMembership
 from projects.projects import repositories as projects_repositories
+from projects.projects.models import Project
 
 from ..utils import set_prefetched_qs_cache
 from .base import Factory, OptionalRelatedFactory, factory
@@ -71,6 +74,20 @@ def create_project_membership(**kwargs):
 
 def build_project_membership(**kwargs):
     return ProjectMembershipFactory.build(**kwargs)
+
+
+async def create_member(
+    project: Project, permissions: list[str], **kwargs
+) -> ProjectMembership:
+    return await create_project_membership(
+        project=project, role__is_owner=False, role__permissions=permissions, **kwargs
+    )
+
+
+async def remove_member(membership: ProjectMembership) -> None:
+    await project_memberships_services.delete_project_membership(
+        membership, user=membership.project.created_by
+    )
 
 
 # PROJECT INVITATION

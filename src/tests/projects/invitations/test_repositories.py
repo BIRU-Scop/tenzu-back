@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -252,11 +252,11 @@ async def test_list_project_invitations_all_pending_users(project_template):
     response = await repositories.list_invitations(
         ProjectInvitation,
         filters={"project_id": project.id, "status": InvitationStatus.PENDING},
-        order_by=["user__full_name", "email"],
+        order_by=["email"],
     )
     assert len(response) == 5
-    assert response[0].email == user_a.email
-    assert response[1].email == user_b.email
+    assert response[0].email == user_b.email
+    assert response[1].email == user_a.email
     assert response[2].email == email_x
     assert response[3].email == email_y
     assert response[4].email == email_z
@@ -312,7 +312,7 @@ async def test_list_project_invitations_pending_first(project_template):
     response = await repositories.list_invitations(
         ProjectInvitation,
         filters={"project_id": project.id},
-        order_by=["user__full_name", "email"],
+        order_by=["email"],
         order_priorities={"status": InvitationStatus.PENDING},
     )
     assert len(response) == 5

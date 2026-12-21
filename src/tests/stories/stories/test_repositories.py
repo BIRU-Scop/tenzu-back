@@ -19,10 +19,15 @@
 
 import pytest
 from asgiref.sync import sync_to_async
+from django.db import IntegrityError
 
 from stories.assignments.models import StoryAssignment
 from stories.stories import repositories
-from stories.stories.models import Story
+from stories.stories.models import (
+    Story,
+    StoryDescriptionDocument,
+    StoryDescriptionUpdate,
+)
 from tests.utils import factories as f
 
 pytestmark = pytest.mark.django_db
@@ -41,7 +46,6 @@ async def test_create_story_ok() -> None:
 
     story = await repositories.create_story(
         title="test_create_story_ok",
-        description="description",
         project_id=project.id,
         workflow_id=workflow.id,
         status_id=status.id,
@@ -60,7 +64,6 @@ async def test_bulk_create_stories_ok() -> None:
     stories = [
         Story(
             title="test_create_story_ok1",
-            description="description",
             project_id=project.id,
             workflow_id=workflow.id,
             status_id=status.id,
@@ -69,7 +72,6 @@ async def test_bulk_create_stories_ok() -> None:
         ),
         Story(
             title="test_create_story_ok2",
-            description="description",
             project_id=project.id,
             workflow_id=workflow.id,
             status_id=status.id,
@@ -177,7 +179,7 @@ async def test_update_story_success(project_template) -> None:
     assert await repositories.update_story(
         id=story.id,
         current_version=story.version,
-        values={"title": "new title", "description": "new description"},
+        values={"title": "new title"},
     )
 
 
@@ -203,20 +205,26 @@ async def test_delete_stories() -> None:
     user = await f.create_user()
     story = await f.create_story()
     await f.create_story_assignment(user=user, story=story)
+    await f.create_story_description_document(story=story)
+    await f.create_story_description_update(story=story)
     assert (
-        await sync_to_async(
-            StoryAssignment.objects.filter(story_id=story.id, user_id=user.id).count
-        )()
+        await StoryAssignment.objects.filter(
+            story_id=story.id, user_id=user.id
+        ).acount()
         == 1
     )
     deleted = await repositories.delete_story(story_id=story.id)
-    assert deleted == 2  # deleted story and assignment
+    assert deleted == 4  # deleted story, assignment, document and update
     assert (
-        await sync_to_async(
-            StoryAssignment.objects.filter(story_id=story.id, user_id=user.id).count
-        )()
+        await StoryAssignment.objects.filter(
+            story_id=story.id, user_id=user.id
+        ).acount()
         == 0
     )
+    assert (
+        await StoryDescriptionDocument.objects.filter(story_id=story.id).acount() == 0
+    )
+    assert await StoryDescriptionUpdate.objects.filter(story_id=story.id).acount() == 0
 
 
 ##########################################################
@@ -366,3 +374,44 @@ async def test_bulk_update_workflow_to_stories(project_template) -> None:
     assert story1 in stories and story2 in stories
     assert stories[0].workflow == new_workflow
     assert stories[1].workflow == new_workflow
+
+
+##########################################################
+# story description updates
+##########################################################
+
+
+async def test_an_empty_update_is_refused():
+    story = await f.create_story()
+
+    with pytest.raises(IntegrityError):
+        await repositories.create_story_description_update(
+            story_id=story.id, update=b""
+        )
+
+
+async def test_the_update_is_read_in_the_order_it_was_written():
+    story = await f.create_story()
+    first = await f.create_story_description_update(story=story, update=b"first")
+    second = await f.create_story_description_update(story=story, update=b"second")
+
+    updates = await repositories.list_story_description_updates(story_id=story.id)
+
+    assert [row.id for row in updates] == [first.id, second.id]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_get_or_create_story_description_document_for_update():
+    story = f.StoryFactory.create()
+    story_id = story.id
+
+    assert repositories.get_or_create_story_description_document_for_update(
+        story_id=story_id
+    )
+    story.delete()
+    assert (
+        repositories.get_or_create_story_description_document_for_update(
+            story_id=story_id
+        )
+        is None
+    )

@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -20,6 +20,9 @@
 ################################
 # CONSTANTS
 ################################
+
+# Users
+PROB_USER_WITH_AVATAR = 70  # 0-100
 
 # Projects
 PROB_PROJECT_WITH_LOGO = 70  # 0-100

@@ -103,8 +103,8 @@ async def list_project_invitations(project_id: UUID) -> list[ProjectInvitation]:
         filters={
             "project_id": project_id,
         },
-        select_related=["project", "user"],
-        order_by=["user__full_name", "email"],
+        select_related=["project"],
+        order_by=["email"],
         order_priorities={"status": InvitationStatus.PENDING},
     )
 
@@ -190,7 +190,7 @@ async def update_user_projects_invitations(user: User) -> None:
     invitations = await invitations_repositories.list_invitations(
         ProjectInvitation,
         filters={"user": user, "status": InvitationStatus.PENDING},
-        select_related=["user", "role", "project"],
+        select_related=["role", "project"],
     )
     await transaction_on_commit_async(
         invitations_events.emit_event_when_project_invitations_are_updated

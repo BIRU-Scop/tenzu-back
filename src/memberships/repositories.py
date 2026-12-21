@@ -1,4 +1,4 @@
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -56,10 +56,12 @@ class _MembershipFilters(TypedDict, total=False):
 class ProjectMembershipFilters(_MembershipFilters, total=False):
     project_id: UUID
     project__workspace_id: UUID
+    project__memberships__user_id: UUID
 
 
 class WorkspaceMembershipFilters(_MembershipFilters, total=False):
     workspace_id: UUID
+    workspace__memberships__user_id: UUID
 
 
 MembershipFilters = ProjectMembershipFilters | WorkspaceMembershipFilters
@@ -170,12 +172,7 @@ InvitationSelectRelated = (
     ProjectInvitationSelectRelated | WorkspaceInvitationSelectRelated
 )
 
-InvitationOrderBy = list[
-    Literal[
-        "user__full_name",
-        "email",
-    ]
-]
+InvitationOrderBy = list[Literal["email",]]
 TI = TypeVar("TI", bound=Invitation)
 
 ##########################################################

@@ -16,6 +16,7 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
+import functools
 import re
 from typing import TYPE_CHECKING, Any, Iterable
 
@@ -25,7 +26,9 @@ from django.core.validators import MaxValueValidator, RegexValidator
 from django.db import models
 
 from base.db.models import BaseDBModel, LowerCharField, LowerEmailField
+from base.db.models.mixins import ModifiedAtMetaInfoMixin
 from commons.utils.colors import NUM_COLORS, generate_random_color
+from commons.utils.files import get_obfuscated_file_path
 from commons.utils.slug import generate_int_suffix, slugify_uniquely
 
 if TYPE_CHECKING:
@@ -41,7 +44,12 @@ def default_language() -> str:
     return settings.LANGUAGE_CODE
 
 
-class User(BaseDBModel, AbstractBaseUser):
+get_user_avatar_file_path = functools.partial(
+    get_obfuscated_file_path, base_path="user"
+)
+
+
+class User(BaseDBModel, AbstractBaseUser, ModifiedAtMetaInfoMixin):
     username = LowerCharField(
         max_length=255,
         null=False,
@@ -68,6 +76,13 @@ class User(BaseDBModel, AbstractBaseUser):
         default=generate_random_color,
         verbose_name="color",
         validators=[MaxValueValidator(NUM_COLORS)],
+    )
+    avatar = models.FileField(
+        max_length=500,
+        null=True,
+        blank=True,
+        upload_to=get_user_avatar_file_path,
+        verbose_name="avatar",
     )
     is_active = models.BooleanField(
         null=False,
@@ -109,6 +124,7 @@ class User(BaseDBModel, AbstractBaseUser):
     project_role: ProjectRole | None = None
     workspace_role: WorkspaceRole | None = None
     is_invited: bool = None
+    auto_save_message_is_read = models.BooleanField(default=False)
     project_memberships: ManyRelatedManager
     workspace_memberships: ManyRelatedManager
 

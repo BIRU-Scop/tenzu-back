@@ -21,6 +21,8 @@ from datetime import timedelta
 from unittest import mock
 
 import pytest
+from django.conf import settings
+from django.core.files.uploadedfile import InMemoryUploadedFile
 from django.test import override_settings
 
 from comments.models import Comment
@@ -32,6 +34,7 @@ from projects.projects.models import Project
 from stories.assignments.models import StoryAssignment
 from stories.stories.models import Story
 from tests.utils import factories as f
+from tests.utils.bad_params import NOT_EXISTING_B64ID
 from users.models import User
 from users.services import _generate_reset_password_token, _generate_verify_user_token
 from workspaces.invitations.models import WorkspaceInvitation
@@ -324,6 +327,75 @@ async def test_get_current_user_success(client):
 
 
 ##########################################################
+# GET /users/<id>/avatar
+##########################################################
+
+
+async def test_get_user_avatar_file_200_ok_self(client):
+    image = f.build_image_file("avatar")
+    user = await f.create_user(avatar=image)
+
+    client.login(user)
+    response = await client.get(f"/users/{user.b64id}/avatar?last_mod=&format=original")
+    assert response.status_code == 200, response.data["data"]
+
+
+async def test_get_user_avatar_200_ok_being_shared_workspace(client):
+    image = f.build_image_file("avatar")
+    user1 = await f.create_user(avatar=image)
+    user2 = await f.create_user()
+    workspace = await f.create_workspace(name="workspace", created_by=user1)
+    member_role = await workspace.roles.aget(slug="member")
+    await f.create_workspace_membership(
+        user=user2, workspace=workspace, role=member_role
+    )
+
+    client.login(user2)
+    response = await client.get(f"/users/{user1.b64id}/avatar?last_mod=")
+    assert response.status_code == 200, response.data["data"]
+
+
+async def test_get_user_avatar_file_401_forbidden_anonymous(client):
+    user = await f.create_user()
+
+    response = await client.get(f"/users/{user.b64id}/avatar?last_mod=")
+    assert response.status_code == 401, response.data
+
+
+async def test_get_user_avatar_file_403_forbidden_no_shared_workspace(client):
+    user1 = await f.create_user()
+    user2 = await f.create_user()
+
+    client.login(user1)
+    response = await client.get(f"/users/{user2.b64id}/avatar?last_mod=")
+    assert response.status_code == 403, response.data
+
+
+async def test_get_user_avatar_file_404_no_user(client):
+    user = await f.create_user()
+    client.login(user)
+    response = await client.get(f"/users/{NOT_EXISTING_B64ID}/avatar?last_mod=")
+    assert response.status_code == 404, response.data
+
+
+async def test_get_user_avatar_file_404_no_avatar(client):
+    user = await f.create_user(avatar=None)
+
+    client.login(user)
+    response = await client.get(f"/users/{user.b64id}/avatar?last_mod=")
+    assert response.status_code == 404, response.data
+
+
+async def test_get_user_avatar_file_422_wrong_format(client):
+    image = f.build_image_file("avatar")
+    user = await f.create_user(avatar=image)
+
+    client.login(user)
+    response = await client.get(f"/users/{user.b64id}/avatar?last_mod=&format=bad")
+    assert response.status_code == 422, response.data
+
+
+##########################################################
 # PUT /users/me
 ##########################################################
 
@@ -333,7 +405,7 @@ async def test_update_current_user_error_no_authenticated_user(client):
         "fullName": "Ada Lovelace",
         "lang": "es-es",
     }
-    response = await client.put("/users/me", json=data)
+    response = await client.put("/users/me", data=data)
 
     assert response.status_code == 401
 
@@ -346,7 +418,7 @@ async def test_update_current_user_success(client):
     }
 
     client.login(user)
-    response = await client.put("/users/me", json=data)
+    response = await client.put("/users/me", data=data)
 
     assert response.status_code == 200, response.data["data"]
 
@@ -360,7 +432,7 @@ async def test_update_current_user_success_ldap_only(client):
     }
 
     client.login(user)
-    response = await client.put("/users/me", json=data)
+    response = await client.put("/users/me", data=data)
 
     assert response.status_code == 200, response.data["data"]
 
@@ -373,9 +445,90 @@ async def test_update_current_user_forbiddden_ldap_only(client):
     }
 
     client.login(user)
-    response = await client.put("/users/me", json=data)
+    response = await client.put("/users/me", data=data)
 
     assert response.status_code == 403, response.data
+
+
+async def test_update_user_files_200_ok(client):
+    user = await f.create_user()
+    image = f.build_image_file("new-avatar")
+
+    avatar = InMemoryUploadedFile(
+        image, None, "new-avatar.png", "image/png", image.size, None, None
+    )
+    data = {
+        "fullName": "New name",
+        "lang": "es-es",
+    }
+
+    client.login(user)
+    response = await client.put(
+        "/users/me",
+        data=data,
+        FILES={"avatar": avatar},
+    )
+    assert response.status_code == 200, response.data["data"]
+    updated_user = response.data["data"]
+    assert updated_user["fullName"] == "New name"
+    assert updated_user["lang"] == "es-es"
+    assert updated_user["avatar"].startswith(str(settings.BACKEND_URL))
+    assert "/avatar?last_mod=" in updated_user["avatar"]
+    await user.arefresh_from_db(fields={"avatar"})
+    assert "new-avatar.png" in user.avatar.name
+
+
+async def test_update_user_files_200_ok_no_avatar_change(
+    client,
+):
+    image = f.build_image_file("old-avatar")
+    user = await f.create_user(avatar=image)
+
+    data = {
+        "fullName": "New name",
+        "lang": "es-es",
+    }
+
+    client.login(user)
+    response = await client.put(
+        "/users/me",
+        data=data,
+        FILES={},
+    )
+    assert response.status_code == 200, response.data["data"]
+    updated_user = response.data["data"]
+    assert updated_user["fullName"] == "New name"
+    assert updated_user["lang"] == "es-es"
+    assert updated_user["avatar"].startswith(str(settings.BACKEND_URL))
+    assert "/avatar?last_mod=" in updated_user["avatar"]
+    await user.arefresh_from_db(fields={"avatar"})
+    assert "old-avatar.png" in user.avatar.name
+
+
+async def test_update_user_files_200_ok_delete_avatar(
+    client,
+):
+    image = f.build_image_file("new-avatar")
+    user = await f.create_user(avatar=image)
+
+    data = {
+        "fullName": "New name",
+        "lang": "es-es",
+    }
+
+    client.login(user)
+    response = await client.put(
+        "/users/me",
+        data=data,
+        FILES={"avatar": None},
+    )
+    assert response.status_code == 200, response.data["data"]
+    updated_user = response.data["data"]
+    assert updated_user["fullName"] == "New name"
+    assert updated_user["lang"] == "es-es"
+    assert not updated_user["avatar"]
+    await user.arefresh_from_db(fields={"avatar"})
+    assert user.avatar == ""
 
 
 #####################################################################

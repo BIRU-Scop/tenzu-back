@@ -18,7 +18,6 @@
 
 from typing import Any
 
-import pytest
 from channels.layers import InMemoryChannelLayer
 from django.contrib.auth.models import AbstractBaseUser, AnonymousUser
 

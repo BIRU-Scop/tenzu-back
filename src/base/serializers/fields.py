@@ -16,10 +16,13 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
-
+from datetime import datetime
 from typing import Annotated
+from urllib.parse import urljoin
 from uuid import UUID
 
+from django.conf import settings
+from django.urls import reverse_lazy
 from pydantic import AnyHttpUrl, BeforeValidator, PlainSerializer
 from pydantic.json_schema import WithJsonSchema
 
@@ -39,6 +42,31 @@ FileField = Annotated[
     BeforeValidator(get_absolute_url),
     PlainSerializer(str, return_type=str, when_used="unless-none"),
 ]
+
+
+def build_file_url(
+    url_name: str,
+    id_kwarg: str,
+    obj_id: UUID | str,
+    use_with_cache: bool,
+    modified_at: datetime | None = None,
+) -> str:
+    return urljoin(
+        str(settings.BACKEND_URL),
+        str(
+            reverse_lazy(
+                f"api-{settings.API_VERSION}:{url_name}",
+                kwargs={
+                    id_kwarg: encode_uuid_to_b64str(obj_id)
+                    if isinstance(obj_id, UUID)
+                    else obj_id
+                },
+                query={"last_mod": modified_at.timestamp() if modified_at else ""}
+                if use_with_cache
+                else None,
+            )
+        ),
+    )
 
 
 CamelizeDict = Annotated[

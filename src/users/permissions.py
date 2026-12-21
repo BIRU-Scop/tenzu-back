@@ -1,4 +1,4 @@
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -18,8 +18,10 @@
 
 from enum import Enum
 
-from permissions import IsAuthenticated
+from permissions import IsAuthenticated, IsSelf
+from workspaces.memberships.permissions import HasOverlappingWorkspace
 
 
 class UserPermissionsCheck(Enum):
     ACCESS_SELF = IsAuthenticated()
+    VIEW = IsAuthenticated() & (IsSelf() | HasOverlappingWorkspace())

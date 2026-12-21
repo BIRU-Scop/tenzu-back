@@ -195,10 +195,11 @@ async def test_create_project_invitations(client, project_template):
 
     user = await f.create_user()
     client.login(user)
-    role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER], project=project
+    await f.create_member(
+        project=project,
+        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER],
+        user=user,
     )
-    await f.create_project_membership(role=role, project=project, user=user)
     response = await client.post(f"/projects/{project.b64id}/invitations", json=data)
     assert response.status_code == 200, response.data["data"]
 
@@ -276,10 +277,11 @@ async def test_list_project_invitations_ok(client, project_template):
 
     user = await f.create_user()
     client.login(user)
-    role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER], project=project
+    await f.create_member(
+        project=project,
+        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER],
+        user=user,
     )
-    await f.create_project_membership(role=role, project=project, user=user)
     response = await client.get(f"/projects/{project.b64id}/invitations")
     assert response.status_code == 200, response.data["data"]
 
@@ -303,8 +305,7 @@ async def test_list_projects_invitations_403_forbidden_no_permissions(
     client.login(user)
     response = await client.get(f"/projects/{project.b64id}/invitations")
     assert response.status_code == 403, response.data
-    role = await f.create_project_role(permissions=[], project=project)
-    await f.create_project_membership(role=role, project=project, user=user)
+    await f.create_member(project=project, permissions=[], user=user)
     response = await client.get(f"/projects/{project.b64id}/invitations")
     assert response.status_code == 403, response.data
 
@@ -542,7 +543,7 @@ async def test_accept_user_project_invitation_ok(client, project_template):
     response = await client.post(f"projects/{project.b64id}/invitations/accept")
     assert response.status_code == 200, response.data["data"]
     res = response.data["data"]
-    assert res["user"]["username"] == user.username
+    assert "user" not in res
     assert res["email"] == user.email
     assert await user.workspace_memberships.filter(
         workspace=invitation.project.workspace
@@ -630,10 +631,11 @@ async def test_resend_project_invitation_by_email_ok(
 
     user = await f.create_user()
     client.login(user)
-    role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER], project=project
+    await f.create_member(
+        project=project,
+        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER],
+        user=user,
     )
-    await f.create_project_membership(role=role, project=project, user=user)
     invitation = await f.create_project_invitation(
         user=None, email="test@demo.com", project=project
     )
@@ -667,10 +669,11 @@ async def test_resend_project_invitation_by_user_email_ok(
 
     user = await f.create_user()
     client.login(user)
-    role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER], project=project
+    await f.create_member(
+        project=project,
+        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER],
+        user=user,
     )
-    await f.create_project_membership(role=role, project=project, user=user)
     user = await f.create_user()
     invitation = await f.create_project_invitation(
         user=user, email=user.email, project=project
@@ -698,8 +701,7 @@ async def test_resend_project_invitation_user_without_permission(
         f"projects/invitations/{invitation.b64id}/resend",
     )
     assert response.status_code == 403, response.data
-    role = await f.create_project_role(permissions=[], project=project)
-    await f.create_project_membership(role=role, project=project, user=user)
+    await f.create_member(project=project, permissions=[], user=user)
     response = await client.post(
         f"projects/invitations/{invitation.b64id}/resend",
     )
@@ -786,10 +788,11 @@ async def test_revoke_project_invitation_for_email_ok(client, project_template):
 
     user = await f.create_user()
     client.login(user)
-    role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER], project=project
+    await f.create_member(
+        project=project,
+        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER],
+        user=user,
     )
-    await f.create_project_membership(role=role, project=project, user=user)
     invitation = await f.create_project_invitation(
         user=None, email="test@demo.com", project=project
     )
@@ -821,10 +824,11 @@ async def test_revoke_project_invitation_for_user_email_ok(client, project_templ
 
     user = await f.create_user()
     client.login(user)
-    role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER], project=project
+    await f.create_member(
+        project=project,
+        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER],
+        user=user,
     )
-    await f.create_project_membership(role=role, project=project, user=user)
     user = await f.create_user()
     invitation = await f.create_project_invitation(
         user=user, email=user.email, project=project
@@ -853,16 +857,12 @@ async def test_revoke_project_invitation_already_member_invalid(
     client, project_template
 ):
     project = await f.create_project(project_template)
-    member_role = await f.create_project_role(
-        permissions=ProjectPermissions.values,
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=ProjectPermissions.values
     )
-    user = await f.create_user()
-    await f.create_project_membership(user=user, project=project, role=member_role)
     invitation = await f.create_project_invitation(
-        user=user,
-        email=user.email,
+        user=membership.user,
+        email=membership.user.email,
         project=project,
         status=InvitationStatus.ACCEPTED,
     )
@@ -876,16 +876,12 @@ async def test_revoke_project_invitation_already_member_invalid(
 
 async def test_revoke_project_invitation_revoked(client, project_template):
     project = await f.create_project(project_template)
-    member_role = await f.create_project_role(
-        permissions=ProjectPermissions.values,
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=ProjectPermissions.values
     )
-    user = await f.create_user()
-    await f.create_project_membership(user=user, project=project, role=member_role)
     invitation = await f.create_project_invitation(
-        user=user,
-        email=user.email,
+        user=membership.user,
+        email=membership.user.email,
         project=project,
         status=InvitationStatus.REVOKED,
     )
@@ -911,8 +907,7 @@ async def test_revoke_project_invitation_user_without_permission(
         f"projects/invitations/{invitation.b64id}/revoke",
     )
     assert response.status_code == 403, response.data
-    role = await f.create_project_role(permissions=[], project=project)
-    await f.create_project_membership(role=role, project=project, user=user)
+    await f.create_member(project=project, permissions=[], user=user)
     response = await client.post(
         f"projects/invitations/{invitation.b64id}/revoke",
     )
@@ -927,10 +922,7 @@ async def test_revoke_project_invitation_owner(client, project_template):
     invitation = await f.create_project_invitation(
         user=None, email=user.email, project=project, role=owner_role
     )
-    role = await f.create_project_role(project=project)
-    membership = await f.create_project_membership(
-        role=role, project=project, user=user
-    )
+    membership = await f.create_project_membership(project=project, user=user)
 
     client.login(user)
     response = await client.post(
@@ -984,63 +976,51 @@ async def test_deny_project_invitation_not_found(client, project_template):
 
 async def test_deny_project_invitation_already_member_invalid(client, project_template):
     project = await f.create_project(project_template)
-    member_role = await f.create_project_role(
-        permissions=ProjectPermissions.values,
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=ProjectPermissions.values
     )
-    user = await f.create_user()
-    await f.create_project_membership(user=user, project=project, role=member_role)
     await f.create_project_invitation(
-        user=user,
-        email=user.email,
+        user=membership.user,
+        email=membership.user.email,
         project=project,
         status=InvitationStatus.ACCEPTED,
     )
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.post(f"projects/{project.b64id}/invitations/deny")
     assert response.status_code == 400, response.data
 
 
 async def test_deny_project_invitation_already_denied(client, project_template):
     project = await f.create_project(project_template)
-    member_role = await f.create_project_role(
-        permissions=ProjectPermissions.values,
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=ProjectPermissions.values
     )
-    user = await f.create_user()
-    await f.create_project_membership(user=user, project=project, role=member_role)
     await f.create_project_invitation(
-        user=user,
-        email=user.email,
+        user=membership.user,
+        email=membership.user.email,
         project=project,
         status=InvitationStatus.DENIED,
     )
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.post(f"projects/{project.b64id}/invitations/deny")
     assert response.status_code == 400, response.data
 
 
 async def test_deny_project_invitation_revoked(client, project_template):
     project = await f.create_project(project_template)
-    member_role = await f.create_project_role(
-        permissions=ProjectPermissions.values,
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=ProjectPermissions.values
     )
-    user = await f.create_user()
-    await f.create_project_membership(user=user, project=project, role=member_role)
     await f.create_project_invitation(
-        user=user,
-        email=user.email,
+        user=membership.user,
+        email=membership.user.email,
         project=project,
         status=InvitationStatus.REVOKED,
     )
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.post(f"projects/{project.b64id}/invitations/deny")
     assert response.status_code == 400, response.data
 
@@ -1086,8 +1066,7 @@ async def test_update_project_invitation_role_user_without_permission(
         f"/projects/invitations/{invitation.b64id}", json=data
     )
     assert response.status_code == 403, response.data
-    role = await f.create_project_role(permissions=[], project=project)
-    await f.create_project_membership(role=role, project=project, user=user)
+    await f.create_member(project=project, permissions=[], user=user)
     response = await client.patch(
         f"/projects/invitations/{invitation.b64id}", json=data
     )
@@ -1155,10 +1134,11 @@ async def test_update_project_invitation_role_ok(client, project_template):
 
     user = await f.create_user()
     client.login(user)
-    role = await f.create_project_role(
-        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER], project=project
+    await f.create_member(
+        project=project,
+        permissions=[ProjectPermissions.CREATE_MODIFY_MEMBER],
+        user=user,
     )
-    await f.create_project_membership(role=role, project=project, user=user)
     data = {"role_id": general_admin_role.b64id}
     response = await client.patch(f"projects/invitations/{invitation.b64id}", json=data)
     assert response.status_code == 200, response.data["data"]

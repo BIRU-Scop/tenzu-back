@@ -19,15 +19,19 @@
 Our mission is to help all actors in a project team, from Techs through Product and Designers up to Leaders, 
 share knowledge and learnings to make informed decisions.
 
-![tenzu screenshot](https://tenzu.net/media/images/tenzu_demo2025.original.webp)
+![tenzu screenshot](https://tenzu.net/media/images/demo-10-2026.original.webp)
 
 ## Features
 
 - **Project spaces**: Multiple project spaces organised by workspace
 - **KANBAN**: Unlimited kanban boards with custom statuses
-- **Dark theme and Multi-language**: More languages and accessibility features will be added
+- **Rich content**: Rich text editor, attachment, comment, tags, etc
 - **Live collaborative editing** of tickets: See what others are typing and other changes in real time
-- Scrum and issue tracking coming in 2026
+- **SSO**: Connect to any authentication provider: OIDC, LDAP, Active Directory, etc
+- **Permissions**: Granular permission system to control access to your projects
+- **REST API**: Customise it based on your usage
+- **Dark theme and Multi-language**: More languages and accessibility features will be added
+- Scrum and issue tracking coming in 2027
 
 ### Roadmap
 

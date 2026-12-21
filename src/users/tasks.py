@@ -20,10 +20,17 @@
 from django.conf import settings
 from procrastinate.contrib.django import app
 
+from commons.storage import repositories as storage_repositories
 from users import services as users_services
+from users.models import User
 
 
 @app.periodic(cron=settings.CLEAN_EXPIRED_USERS_CRON)  # type: ignore
 @app.task
 def clean_expired_users(timestamp: int) -> None:
     users_services.clean_expired_users()
+
+
+@app.task
+def delete_old_avatar(file_name: str) -> None:
+    storage_repositories.delete_thumbnailed_file(file_name, User, "avatar")

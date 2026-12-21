@@ -20,9 +20,10 @@
 from pydantic import EmailStr
 
 from base.serializers import UUIDB64, BaseSchema
+from users.serializers.mixins import UserAvatarBaseSerializer
 
 
-class UserNestedSerializer(BaseSchema):
+class UserNestedSerializer(UserAvatarBaseSerializer):
     id: UUIDB64
     username: str
     full_name: str

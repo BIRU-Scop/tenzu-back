@@ -16,41 +16,15 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
-from typing import Any, Literal
 
-from ninja import UploadedFile
 from pydantic import (
-    BeforeValidator,
-    PlainValidator,
     StringConstraints,
     conint,
 )
 from typing_extensions import Annotated
 
 from commons.utils.colors import NUM_COLORS
-from commons.utils.images import valid_image_content, valid_image_content_type
 from commons.validators import BaseValidatorSchema
-from commons.validators.fields.text import convert_empty_str_to_none
-
-
-def validate_logo(logo: UploadedFile) -> UploadedFile:
-    if logo:
-        if not valid_image_content_type(logo):
-            raise ValueError("Invalid image content type")
-        if not valid_image_content(logo):
-            raise ValueError("Invalid image content")
-    return logo
-
-
-# Need to add the JsonSchema because of the PlainValidator
-# (https://docs.pydantic.dev/latest/concepts/json_schema/#withjsonschema-annotation)
-LogoField = Annotated[
-    UploadedFile,
-    BeforeValidator(
-        convert_empty_str_to_none, json_schema_input_type=UploadedFile | Literal[""]
-    ),
-    PlainValidator(validate_logo, json_schema_input_type=UploadedFile),
-]
 
 
 class CreateProjectValidator(BaseValidatorSchema):

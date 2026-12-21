@@ -39,7 +39,7 @@ django-auth-ldap
 
 # storage
 django-storages[s3]
-whitenoise[brotli]
+servestatic[brotli]
 
 # Utils & tools
 faker # For sampledata
@@ -48,7 +48,7 @@ python-slugify # To generate slugs
 sentry-sdk  # error event handler
 
 #pycrdt
-pycrdt-websocket
+pycrdt
 
 #logging
 rich

@@ -270,6 +270,7 @@ async def update_project_landing_page(
     return updated_project
 
 
+@transaction_atomic_async()
 async def _update_project(project: Project, values: dict[str, Any] = {}) -> Project:
     # Prevent hitting the database with an empty PATCH
     if len(values) == 0:
@@ -277,10 +278,7 @@ async def _update_project(project: Project, values: dict[str, Any] = {}) -> Proj
 
     file_to_delete = None
     if "logo" in values:
-        if logo := values.get("logo"):
-            values["logo"] = logo
-        else:
-            values["logo"] = None
+        values["logo"] = values.get("logo") or None
 
         # Mark a file to-delete
         if project.logo:
@@ -291,7 +289,7 @@ async def _update_project(project: Project, values: dict[str, Any] = {}) -> Proj
         project=project, values=values
     )
 
-    # Delete old file if existed
+    # Delete old file if it existed
     if file_to_delete:
         await projects_tasks.delete_old_logo.defer_async(file_name=file_to_delete)
 

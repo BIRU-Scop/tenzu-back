@@ -24,8 +24,6 @@ from base.sampledata.demo_data import load_demo_data
 from base.sampledata.test_data import load_test_data
 from projects.invitations.models import ProjectInvitation
 from projects.memberships.models import ProjectMembership
-from stories.stories.migrations._data import migrate_story_in_batches
-from stories.stories.models import Story
 from workspaces.invitations.models import WorkspaceInvitation
 
 
@@ -72,4 +70,3 @@ class Command(BaseCommand):
             if not options["no_demo"]:
                 async_to_sync(load_demo_data)()
                 sanity_check()
-            async_to_sync(migrate_story_in_batches)(Story)

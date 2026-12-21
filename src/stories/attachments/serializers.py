@@ -16,15 +16,12 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
-from urllib.parse import urljoin
 
-from django.conf import settings
-from django.urls import reverse_lazy
 from ninja import Schema
 
 from attachments.serializers import AttachmentSerializer
 from base.serializers import BaseSchema, FileField
-from commons.utils.uuid import encode_uuid_to_b64str
+from base.serializers.fields import build_file_url
 
 
 class StoryAttachmentSerializer(AttachmentSerializer):
@@ -38,16 +35,11 @@ class StoryAttachmentSerializer(AttachmentSerializer):
             obj_id = obj.get("id")
         else:
             obj_id = obj.id
-        return urljoin(
-            str(settings.BACKEND_URL),
-            str(
-                reverse_lazy(
-                    f"api-{settings.API_VERSION}:story.attachments.file",
-                    kwargs={
-                        "attachment_id": encode_uuid_to_b64str(obj_id),
-                    },
-                )
-            ),
+        return build_file_url(
+            url_name="story.attachments.file",
+            id_kwarg="attachment_id",
+            obj_id=obj_id,
+            use_with_cache=False,
         )
 
 

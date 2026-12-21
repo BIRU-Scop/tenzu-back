@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -120,7 +120,7 @@ async def test_list_workspace_invitations_all_pending_users():
             "workspace_id": workspace.id,
             "status": InvitationStatus.PENDING,
         },
-        order_by=["user__full_name", "email"],
+        order_by=["email"],
     )
     assert len(response) == 5
     assert response[0].email == user_a.email
@@ -176,7 +176,7 @@ async def test_list_workspace_invitations_pending_first():
         filters={
             "workspace_id": workspace.id,
         },
-        order_by=["user__full_name", "email"],
+        order_by=["email"],
         order_priorities={"status": InvitationStatus.PENDING},
     )
     assert len(response) == 5

@@ -52,17 +52,11 @@ async def test_create_story_attachment_200_ok(client, project_template):
     assert file.startswith(str(settings.BACKEND_URL))
     assert file.endswith(response.data["data"]["id"])
 
-    user = await f.create_user()
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODIFY_STORY.value],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.MODIFY_STORY.value]
     )
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.post(
         f"/projects/{project.b64id}/stories/{story.ref}/attachments",
         FILES=files,
@@ -108,18 +102,10 @@ async def test_create_story_attachment_403_forbidden_error_no_permissions(
 ):
     project = await f.create_project(project_template)
     story = await f.create_story(project=project)
-    user = await f.create_user()
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
+    membership = await f.create_member(project=project, permissions=[])
     files = {"file": f.build_binary_uploadfile("test.txt", content=b"data345")}
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.post(
         f"/projects/{project.b64id}/stories/{story.ref}/attachments",
         FILES=files,
@@ -225,16 +211,10 @@ async def test_list_story_attachments_200_ok(client, project_template):
     res = response.data["data"]
     assert len(res) == 2
 
-    user = await f.create_user()
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_STORY.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.VIEW_STORY.value]
     )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
-    client.login(user)
+    client.login(membership.user)
     response = await client.get(
         f"/projects/{project.b64id}/stories/{story.ref}/attachments"
     )
@@ -270,19 +250,11 @@ async def test_list_story_attachments_403_forbidden_not_member(
 async def test_list_story_attachments_403_forbidden_no_permissions(
     client, project_template
 ):
-    user = await f.create_user()
     project = await f.create_project(project_template)
     story = await f.create_story(project=project)
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
+    membership = await f.create_member(project=project, permissions=[])
 
-    client.login(user)
+    client.login(membership.user)
     response = await client.get(
         f"/projects/{project.b64id}/stories/{story.ref}/attachments"
     )
@@ -324,16 +296,10 @@ async def test_delete_story_attachment_204_no_content(client, project_template):
     assert response.status_code == 204, response.data
 
     attachment = await f.create_attachment(content_object=story, created_by=user)
-    user = await f.create_user()
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.MODIFY_STORY.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.MODIFY_STORY.value]
     )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
-    client.login(user)
+    client.login(membership.user)
     response = await client.delete(f"/stories/attachments/{attachment.b64id}")
     assert response.status_code == 204, response.data
 
@@ -375,16 +341,8 @@ async def test_delete_story_attachment_403_forbidden_no_permission(
         content_object=story, created_by=project.created_by
     )
 
-    user = await f.create_user()
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
-    client.login(user)
+    membership = await f.create_member(project=project, permissions=[])
+    client.login(membership.user)
     response = await client.delete(f"/stories/attachments/{attachment.b64id}")
     assert response.status_code == 403, response.data
 
@@ -422,16 +380,10 @@ async def test_get_story_attachment_file_200_ok(client, project_template):
     response = await client.get(f"/stories/attachments/{attachment.b64id}")
     assert response.status_code == 200, response.data["data"]
 
-    user = await f.create_user()
-    general_member_role = await f.create_project_role(
-        permissions=[ProjectPermissions.VIEW_STORY.value],
-        is_owner=False,
-        project=project,
+    membership = await f.create_member(
+        project=project, permissions=[ProjectPermissions.VIEW_STORY.value]
     )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
-    client.login(user)
+    client.login(membership.user)
     response = await client.get(f"/stories/attachments/{attachment.b64id}")
     assert response.status_code == 200, response.data["data"]
 
@@ -473,16 +425,8 @@ async def test_get_story_attachment_file_403_forbidden_no_permission(
         content_object=story, created_by=project.created_by
     )
 
-    user = await f.create_user()
-    general_member_role = await f.create_project_role(
-        permissions=[],
-        is_owner=False,
-        project=project,
-    )
-    await f.create_project_membership(
-        user=user, project=project, role=general_member_role
-    )
-    client.login(user)
+    membership = await f.create_member(project=project, permissions=[])
+    client.login(membership.user)
     response = await client.get(f"/stories/attachments/{attachment.b64id}")
     assert response.status_code == 403, response.data
 

@@ -340,6 +340,7 @@ logs/
 # Ignore volume
 static/
 media/
+!src/base/sampledata/media/
 public/
 
 file_emails/

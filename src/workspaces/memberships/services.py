@@ -243,7 +243,7 @@ async def delete_workspace_membership(
         if await memberships_repositories.exists_membership(
             ProjectMembership,
             filters={
-                "user": membership.user,
+                "user_id": membership.user_id,
                 "project__workspace_id": membership.workspace_id,
             },
         ):

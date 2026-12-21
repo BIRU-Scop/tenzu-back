@@ -105,9 +105,7 @@ async def test_update_project_importation():
 ##########################################################
 
 
-async def test_list_workspace_project_importations_for_user() -> (
-    list[ProjectImportation]
-):
+async def test_list_workspace_project_importations_for_user():
     workspace = await f.create_workspace()
     await f.create_project_importation(
         created_by=workspace.created_by, workspace=workspace, project=None

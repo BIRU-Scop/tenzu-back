@@ -14,7 +14,6 @@
     <option name="IS_MODULE_SDK" value="false" />
     <option name="ADD_CONTENT_ROOTS" value="true" />
     <option name="ADD_SOURCE_ROOTS" value="true" />
-    <option name="DEBUG_JUST_MY_CODE" value="true" />
     <PathMappingSettings>
       <option name="pathMappings">
         <list>
@@ -23,9 +22,10 @@
       </option>
     </PathMappingSettings>
     <option name="RUN_TOOL" value="" />
+    <option name="RUN_AS_SCRIPT" value="" />
     <option name="launchJavascriptDebuger" value="false" />
     <option name="host" value="" />
-    <option name="additionalOptions" value="/tenzu/_dev_assets/release.md --title &quot;v3.2.0&quot; --action_title=&quot;Read the article&quot; --action_url=&quot;https://tenzu.net/blog/logbook-13-tags&quot;" />
+    <option name="additionalOptions" value="/tenzu/_dev_assets/release.md --title &quot;v3.2.1&quot; --action_title=&quot;Read the article&quot; --action_url=&quot;https://tenzu.net/blog/logbook-14-user-avatars-and-stabilisation&quot;" />
     <option name="browserUrl" value="" />
     <option name="runTestServer" value="false" />
     <option name="runNoReload" value="false" />

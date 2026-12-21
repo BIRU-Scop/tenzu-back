@@ -16,10 +16,16 @@
 # along with this program. If not, see <https://www.gnu.org/licenses/>.
 #
 # You can contact BIRU at ask@biru.sh
+from pathlib import Path as PathlibPath
+from typing import Literal
+from uuid import UUID
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
-from ninja import Router, Status
+from django.http import FileResponse
+from django.views.decorators.cache import cache_control
+from ninja import File, Form, Path, Router, Status
+from ninja.decorators import decorate_view
 
 from base.serializers import BaseDataSchema
 from commons.exceptions import api as ex
@@ -27,8 +33,13 @@ from commons.exceptions.api.errors import (
     ERROR_RESPONSE_400,
     ERROR_RESPONSE_401,
     ERROR_RESPONSE_403,
+    ERROR_RESPONSE_404,
     ERROR_RESPONSE_422,
 )
+from commons.utils.files import iterfile
+from commons.utils.images import ImageSizeFormat
+from commons.validators import B64UUID
+from commons.validators.fields.images import ImageField
 from configurations.conf.auth import LDAPActivation
 from ninja_jwt.schema import TokenObtainPairOutputSchema
 from ninja_jwt.tokens import RefreshToken
@@ -174,6 +185,52 @@ async def get_current_user(request) -> User:
     return request.user
 
 
+@users_router.get(
+    "/users/{user_id}/avatar",
+    url_name="user.get.avatar",
+    summary="Get user avatar",
+    response={
+        # FileResponse is not supported by django ninja swagger generation
+        # As presented in the documentation, type the result as str
+        # https://django-ninja.dev/guides/response/#filefield-and-imagefield
+        200: str | None,
+        403: ERROR_RESPONSE_403,
+        404: ERROR_RESPONSE_404,
+        422: ERROR_RESPONSE_422,
+    },
+    by_alias=True,
+)
+@decorate_view(cache_control(private=True, max_age=31536000, immutable=True))
+async def get_user_avatar(
+    request,
+    user_id: Path[B64UUID],
+    last_mod: float | Literal[""],
+    format: ImageSizeFormat = "small",
+) -> FileResponse | None:
+    """
+    Get user avatar by user id.
+    last_mod is used for caching purpose
+    """
+
+    user = await get_user_or_404(user_id)
+    await check_permissions(
+        permissions=UserPermissionsCheck.VIEW.value, user=request.user, obj=user
+    )
+    if not user.avatar:
+        raise ex.NotFoundError("User has no avatar")
+
+    file = await users_services.get_avatar(user, format)
+    if file is None:
+        return file
+
+    response = FileResponse(
+        iterfile(file, mode="rb"),
+        as_attachment=True,
+        filename=PathlibPath(file.name).name,
+    )
+    return response
+
+
 #####################################################################
 # update user
 #####################################################################
@@ -192,7 +249,12 @@ async def get_current_user(request) -> User:
     },
     by_alias=True,
 )
-async def update_current_user(request, form: UpdateUserValidator) -> User:
+async def update_current_user(
+    request,
+    form: Form[UpdateUserValidator],
+    avatar: File[(ImageField, {"max_length": settings.IMAGES.MAX_UPLOAD_FILE_SIZE})]
+    | None = File(None),
+) -> User:
     """
     Update the current authenticated user (according to the auth token in the request headers).
     """
@@ -205,11 +267,13 @@ async def update_current_user(request, form: UpdateUserValidator) -> User:
                 "Can only use LDAP to authenticate, cannot change password"
             )
 
+    values = form.model_dump(exclude_unset=True, exclude={"password"})
+    # if a file is present, we need to assign it
+    # this is the only way to differentiate whether logo is None because it is unset or because it was removed
+    if "avatar" in request.POST or "avatar" in request.FILES:
+        values["avatar"] = avatar
     return await users_services.update_user(
-        user=request.user,
-        full_name=form.full_name,
-        lang=form.lang,
-        password=form.password,
+        user=request.user, password=form.password, values=values
     )
 
 
@@ -345,3 +409,17 @@ async def reset_password(
         refresh=str(refresh),
         **{username_field: getattr(user, username_field)},
     )
+
+
+##########################################################
+# misc get user or 404
+##########################################################
+
+
+async def get_user_or_404(user_id: UUID) -> User:
+    try:
+        user = await users_services.get_user(user_id=user_id)
+    except User.DoesNotExist as e:
+        raise ex.NotFoundError("User does not exist") from e
+
+    return user

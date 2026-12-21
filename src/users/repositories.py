@@ -44,6 +44,7 @@ from django.db.models.functions import (
 
 from memberships.choices import InvitationStatus
 from ninja_jwt.token_blacklist.models import OutstandingToken
+from ninja_jwt.utils import aware_utcnow
 from projects.invitations.models import ProjectInvitation
 from projects.memberships.models import ProjectMembership
 from users.models import User
@@ -388,9 +389,9 @@ async def get_user(
 
 async def update_user(user: User, values: dict[str, Any] = {}) -> User:
     for attr, value in values.items():
-        if value:
-            setattr(user, attr, value)
+        setattr(user, attr, value)
 
+    user.modified_at = aware_utcnow()
     await user.asave()
     return user
 

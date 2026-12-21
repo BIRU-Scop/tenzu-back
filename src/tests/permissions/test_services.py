@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024-2025 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -18,6 +18,7 @@
 # You can contact BIRU at ask@biru.sh
 import datetime
 from dataclasses import dataclass
+from unittest.mock import Mock
 
 import pytest
 from django.contrib.auth.models import AnonymousUser
@@ -31,6 +32,7 @@ from permissions import (
     IsAuthenticated,
     IsNotDeleted,
     IsRelatedToTheUser,
+    IsSelf,
     IsSuperUser,
     Not,
     Or,
@@ -118,9 +120,36 @@ async def test_check_permission_is_related_to_the_user():
         await check_permissions(permissions=permissions, user=user1, obj=DummyRelated2)
     with pytest.raises(ex.ForbiddenError):
         await check_permissions(permissions=permissions, user=user1, obj=DummyRelated3)
+    with pytest.raises(ex.ForbiddenError):
+        await check_permissions(permissions=permissions, user=user1, obj=DummyRelated4)
     permissions = IsRelatedToTheUser("field")
     assert (
         await check_permissions(permissions=permissions, user=user1, obj=DummyRelated4)
+        is None
+    )
+
+
+async def test_check_permission_is_self():
+    user = f.build_user()
+    same_user = f.build_user(id=user.id)
+    other_user = f.build_user()
+    none_user = f.build_user(id=None)
+    permissions = IsSelf()
+    other_object = object()
+
+    with pytest.raises(ex.ForbiddenError):
+        await check_permissions(permissions=permissions, user=user, obj=None)
+    with pytest.raises(ex.ForbiddenError):
+        await check_permissions(permissions=permissions, user=user, obj=none_user)
+    with pytest.raises(ex.ForbiddenError):
+        await check_permissions(permissions=permissions, user=none_user, obj=none_user)
+    with pytest.raises(ex.ForbiddenError):
+        await check_permissions(permissions=permissions, user=user, obj=other_user)
+    with pytest.raises(ex.ForbiddenError):
+        await check_permissions(permissions=permissions, user=user, obj=other_object)
+
+    assert (
+        await check_permissions(permissions=permissions, user=user, obj=same_user)
         is None
     )
 
