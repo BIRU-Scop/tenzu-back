@@ -84,6 +84,8 @@ class Story(
         through_fields=("story", "tag"),
         verbose_name="tags",
     )
+    blocked = models.BooleanField(null=False, blank=True, default=False)
+    blocked_reason = models.TextField(null=False, blank=True, default="")
 
     class Meta:
         verbose_name = "story"

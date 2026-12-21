@@ -113,7 +113,15 @@ async def list_stories_for_workflow(
 ) -> list[StorySummarySerializer]:
     if order_by is None:
         order_by = ["order"]
-    keys = ["ref", "title", "workflow_id", "project_id", "status_id", "version"]
+    keys = [
+        "ref",
+        "title",
+        "workflow_id",
+        "project_id",
+        "status_id",
+        "version",
+        "blocked",
+    ]
     annotations = {
         "assignee_ids": ASSIGNEE_IDS_ANNOTATION,
         "tag_ids": TAG_IDS_ANNOTATION,
@@ -193,6 +201,8 @@ async def get_story_detail(
         title_updated_by=story.title_updated_by,
         title_updated_at=story.title_updated_at,
         total_comments=total_not_deleted_comments,
+        blocked=story.blocked,
+        blocked_reason=story.blocked_reason,
     )
 
 
