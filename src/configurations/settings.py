@@ -389,6 +389,9 @@ SUPPORTED_TUS_EXTENSIONS = "creation,creation-with-upload,expiration,termination
 # easy_thumbnails
 
 THUMBNAIL_ALIASES = settings.IMAGES.THUMBNAIL_ALIASES
+THUMBNAIL_PRESERVE_EXTENSIONS = (
+    "gif",
+)  # prevent error on animated gif while waiting for https://github.com/SmileyChris/easy-thumbnails/pull/662
 
 CHANNEL_LAYERS = {
     "default": {
