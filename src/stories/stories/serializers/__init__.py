@@ -37,6 +37,7 @@ class StorySummarySerializer(StoryNestedSerializer):
     assignee_ids: list[UUIDB64]
     tag_ids: list[UUIDB64]
     blocked: bool
+    modified_at: datetime | None
 
 
 class StoryDetailSerializer(StorySummarySerializer):

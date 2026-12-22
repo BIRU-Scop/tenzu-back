@@ -58,6 +58,8 @@ async def test_create_story_200_ok_being_ws_owner_ko_pj_owner_ok(
     client.login(project.created_by)
     response = await client.post(f"/workflows/{workflow.b64id}/stories", json=data)
     assert response.status_code == 200, response.data["data"]
+    res = response.data["data"]
+    assert res["modifiedAt"] is None
 
 
 async def test_create_story_200_ok_user_has_valid_perm_ok(client, project_template):
@@ -377,6 +379,8 @@ async def test_update_story_200_ok_unprotected_attribute_status_ok(
     res = response.data["data"]
     assert res["ref"] == story.ref
     version = res["version"]
+    modified_at = res["modifiedAt"]
+    assert modified_at is not None
     assert version > story.version
 
     membership = await f.create_member(
@@ -391,6 +395,7 @@ async def test_update_story_200_ok_unprotected_attribute_status_ok(
     assert response.status_code == 200, response.data["data"]
     res = response.data["data"]
     assert res["ref"] == story.ref
+    assert modified_at < res["modifiedAt"]
 
 
 async def test_update_story_400_wrong_version(client, project_template):
@@ -447,6 +452,8 @@ async def test_update_story_200_ok_unprotected_attribute_workflow_ok(
         f"/projects/{project.b64id}/stories/{story.ref}", json=data
     )
     assert response.status_code == 200, response.data["data"]
+    res = response.data["data"]
+    assert res["modifiedAt"] is not None
 
 
 async def test_update_story_200_ok_protected_attribute_ok(client, project_template):
@@ -464,6 +471,8 @@ async def test_update_story_200_ok_protected_attribute_ok(client, project_templa
         f"/projects/{project.b64id}/stories/{story.ref}", json=data
     )
     assert response.status_code == 200, response.data["data"]
+    res = response.data["data"]
+    assert res["modifiedAt"] is not None
 
 
 async def test_update_story_protected_400_bad_request_attribute_error_with_invalid_version(

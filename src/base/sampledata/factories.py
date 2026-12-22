@@ -494,6 +494,10 @@ async def _create_story(
         workflow_id=status.workflow_id,
         status_id=status.id,
     )
+    if fake.boolean(chance_of_getting_true=constants.PROB_MODIFIED_STORY):
+        story.modified_at = fake.date_time_between(
+            start_date=story.created_at, tzinfo=timezone.utc
+        )
     description_document = StoryDescriptionDocument(
         story=story, checkpoint=description_binary
     )

@@ -39,6 +39,7 @@ PROB_STORY_ASSIGNMENTS = {  # 0-99 prob of a story to be assigned by its workflo
     "Done": 95,
 }
 PROB_STORY_ASSIGNMENTS_DEFAULT = 25
+PROB_MODIFIED_STORY = 50  # 0-99 prob of a story to be modified
 
 # Story Comments
 MAX_DAYS_LAST_COMMENT = 12  # referred to the creation date of the story they comment

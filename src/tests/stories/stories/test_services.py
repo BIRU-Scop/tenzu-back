@@ -124,7 +124,16 @@ async def test_create_story_invalid_status():
 
 
 async def test_list_paginated_stories():
-    fields = ["ref", "title", "workflow_id", "project_id", "status_id", "version"]
+    fields = [
+        "ref",
+        "title",
+        "workflow_id",
+        "project_id",
+        "status_id",
+        "version",
+        "blocked",
+        "modified_at",
+    ]
     with (
         patch(
             "stories.stories.services.stories_repositories", autospec=True

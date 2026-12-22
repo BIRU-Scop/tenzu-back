@@ -21,6 +21,7 @@ import pytest
 from asgiref.sync import sync_to_async
 from django.db import IntegrityError
 
+from base.db.models.mixins import ModifiedAtMetaInfoMixin
 from stories.assignments.models import StoryAssignment
 from stories.stories import repositories
 from stories.stories.models import (
@@ -54,6 +55,7 @@ async def test_create_story_ok() -> None:
     )
 
     assert story.title == "test_create_story_ok"
+    assert story.modified_at is None
 
 
 async def test_bulk_create_stories_ok() -> None:
@@ -181,6 +183,23 @@ async def test_update_story_success(project_template) -> None:
         current_version=story.version,
         values={"title": "new title"},
     )
+    await story.arefresh_from_db()
+    assert story.modified_at is not None
+
+
+async def test_update_story_empty(project_template) -> None:
+    project = await f.create_project(project_template)
+    workflow = await project.workflows.afirst()
+    status = await workflow.statuses.afirst()
+    story = await f.create_story(project=project, workflow=workflow, status=status)
+
+    assert not await repositories.update_story(
+        id=story.id,
+        current_version=story.version,
+        values={},
+    )
+    await story.arefresh_from_db()
+    assert story.modified_at is None
 
 
 async def test_update_story_error(project_template) -> None:

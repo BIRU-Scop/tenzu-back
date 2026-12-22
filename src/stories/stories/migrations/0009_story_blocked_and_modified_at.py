@@ -37,4 +37,11 @@ class Migration(migrations.Migration):
             name="blocked_reason",
             field=models.TextField(blank=True, default=""),
         ),
+        migrations.AddField(
+            model_name="story",
+            name="modified_at",
+            field=models.DateTimeField(
+                blank=True, null=True, verbose_name="modified at"
+            ),
+        ),
     ]

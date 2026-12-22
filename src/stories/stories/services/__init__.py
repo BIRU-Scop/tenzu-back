@@ -121,6 +121,7 @@ async def list_stories_for_workflow(
         "status_id",
         "version",
         "blocked",
+        "modified_at",
     ]
     annotations = {
         "assignee_ids": ASSIGNEE_IDS_ANNOTATION,
@@ -193,6 +194,7 @@ async def get_story_detail(
         workflow=story.workflow,
         created_by=story.created_by,
         created_at=story.created_at,
+        modified_at=story.modified_at,
         version=story.version,
         assignee_ids=story.assignee_ids,
         tag_ids=story.tag_ids,

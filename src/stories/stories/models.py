@@ -25,6 +25,7 @@ from base.db.models import BaseDBManager, BaseDBModel
 from base.db.models.mixins import (
     CreatedAtMetaInfoMixin,
     CreatedMetaInfoMixin,
+    ModifiedAtMetaInfoMixin,
     TitleUpdatedMetaInfoMixin,
 )
 from base.occ.models import VersionedMixin
@@ -39,6 +40,7 @@ class Story(
     VersionedMixin,
     OrderedMixin,
     CreatedMetaInfoMixin,
+    ModifiedAtMetaInfoMixin,
     TitleUpdatedMetaInfoMixin,
     RelatedAttachmentsMixin,
     RelatedCommentsMixin,
