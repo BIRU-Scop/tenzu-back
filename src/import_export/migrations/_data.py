@@ -26,6 +26,7 @@ from import_export.services.taiga import (
     do_import_taiga_users,
     get_template_from_taiga_project,
 )
+from stories.stories.models import Story
 from stories.tags.models import StoryTag, StoryTagAssignment
 
 logger = logging.getLogger(__name__)
@@ -192,6 +193,75 @@ async def fill_story_tags_for_importations_in_batches(
                         round_trip=True,
                         warnings="error",
                     )
+                )
+        del taiga_project
+        processed_count += 1
+
+    print(f"Progress: {processed_count}/{total}")
+
+
+async def fill_story_extra_properties_for_importations_in_batches(
+    ProjectImportationClass: type[ProjectImportation],
+    StoryClass: type[Story],
+    tenzu_to_taiga_properties: dict[str, str],
+):
+    """
+    Update some newly handled story properties.
+    This function is based on the assumption that falsy values are not to be updated.
+    Later on, the call to getattr that retrieve the value from the taiga object
+    could be parameterised to accept transformative function instead as needed
+
+    """
+    BULK_SIZE = 250
+
+    importations_to_process = (
+        ProjectImportationClass.objects.exclude(status=ImportationStatus.FAILURE)
+        .filter(project__isnull=False)
+        .select_related("created_by")
+    )
+    total = await importations_to_process.acount()
+    print(f"\nStarting batch migration of {total} project importations...")
+
+    processed_count = 0
+
+    async for project_importation in importations_to_process:
+        stories_to_updates: list[StoryClass] = []
+
+        print(f"Progress: {processed_count}/{total}")
+        print(f"File: {project_importation.source.name}")
+
+        with project_importation.source.open() as source_file:
+            taiga_project = FullTaigaProjectImport.model_validate_json(
+                source_file.read()
+            )
+
+        async with transaction_atomic_async():
+            for taiga_story in taiga_project.user_stories:
+                if taiga_story.tenzu_id is None:
+                    logger.error(
+                        f"Importation {project_importation.source.name} contains stories without associated tenzu_ids. Newly handled data ({", ".join(tenzu_to_taiga_properties.keys())}) can't be imported for it"
+                    )
+                    continue
+
+                new_values = {
+                    tenzu_field: getattr(taiga_story, taiga_field)
+                    for tenzu_field, taiga_field in tenzu_to_taiga_properties.items()
+                }
+                if any(new_values.values()):
+                    stories_to_updates.append(
+                        StoryClass(id=taiga_story.tenzu_id, **new_values)
+                    )
+
+                if len(stories_to_updates) > BULK_SIZE:
+                    await StoryClass.objects.abulk_update(
+                        stories_to_updates, tenzu_to_taiga_properties.keys()
+                    )
+                    stories_to_updates.clear()
+
+            # Flush remaining updates
+            if stories_to_updates:
+                await StoryClass.objects.abulk_update(
+                    stories_to_updates, tenzu_to_taiga_properties.keys()
                 )
         del taiga_project
         processed_count += 1
