@@ -179,12 +179,21 @@ async def test_update_story_success(project_template) -> None:
     story = await f.create_story(project=project, workflow=workflow, status=status)
 
     assert await repositories.update_story(
-        id=story.id,
+        story_id=story.id,
         current_version=story.version,
         values={"title": "new title"},
     )
     await story.arefresh_from_db()
     assert story.modified_at is not None
+
+    assert await repositories.update_story(
+        story_id=story.id,
+        current_version=story.version,
+        values={"modified_at": True},
+    )
+    previous_modified_at = story.modified_at
+    await story.arefresh_from_db()
+    assert previous_modified_at < story.modified_at
 
 
 async def test_update_story_empty(project_template) -> None:
@@ -194,7 +203,7 @@ async def test_update_story_empty(project_template) -> None:
     story = await f.create_story(project=project, workflow=workflow, status=status)
 
     assert not await repositories.update_story(
-        id=story.id,
+        story_id=story.id,
         current_version=story.version,
         values={},
     )
@@ -209,7 +218,7 @@ async def test_update_story_error(project_template) -> None:
     story = await f.create_story(project=project, workflow=workflow, status=status)
 
     assert not await repositories.update_story(
-        id=story.id,
+        story_id=story.id,
         current_version=story.version + 1,
         values={"title": "new title"},
     )

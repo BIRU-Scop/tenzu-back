@@ -331,7 +331,7 @@ async def test_update_story_ok():
             updated_by=user,
         )
         fake_stories_repo.update_story.assert_awaited_once_with(
-            id=story.id,
+            story_id=story.id,
             current_version=story.version,
             values=values,
         )
@@ -427,7 +427,7 @@ async def test_update_story_workflow_ok():
             updated_by=user,
         )
         fake_stories_repo.update_story.assert_awaited_once_with(
-            id=story2.id,
+            story_id=story2.id,
             current_version=story2.version,
             values=values,
         )
@@ -484,7 +484,7 @@ async def test_update_story_error_wrong_version():
             updated_by=user,
         )
         fake_stories_repo.update_story.assert_awaited_once_with(
-            id=story.id,
+            story_id=story.id,
             current_version=story.version,
             values=values,
         )
@@ -1665,6 +1665,11 @@ async def test_no_compaction_at_threshold(
         )
 
         await services.append_story_description_update(story=story, update=row.update)
+        fake_stories_repo.update_story.assert_awaited_once_with(
+            story_id=story.id,
+            current_version=story.version,
+            values={"modified_at": True},
+        )
 
         assert tqmanager.pending_jobs == []
 

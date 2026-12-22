@@ -243,7 +243,7 @@ async def update_story(
 
     # Update story
     if not await stories_repositories.update_story(
-        id=story.id,
+        story_id=story.id,
         current_version=current_version,
         values=update_values,
     ):
@@ -566,6 +566,11 @@ async def append_story_description_update(
             )
             count = await stories_repositories.count_story_description_updates(
                 story_id=story.id
+            )
+            await stories_repositories.update_story(
+                story_id=story.id,
+                current_version=story.version,
+                values={"modified_at": True},
             )
             if count > settings.EVENTS_COLLABORATION_COMPACTION_THRESHOLD:
                 await transaction_on_commit_async(defer_compaction)()

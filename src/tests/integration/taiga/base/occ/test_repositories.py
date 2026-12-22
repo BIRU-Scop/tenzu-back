@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-# Copyright (C) 2024 BIRU
+# Copyright (C) 2024-2026 BIRU
 #
 # This file is part of Tenzu.
 #
@@ -34,7 +34,7 @@ async def test_update_success() -> None:
 
     assert await repositories.update(
         model_class=SampleOCCItem,
-        id=item.id,
+        instance_id=item.id,
         current_version=item.version,
         values=values,
     )
@@ -53,7 +53,7 @@ async def test_update_success_without_version() -> None:
 
     assert await repositories.update(
         model_class=SampleOCCItem,
-        id=item.id,
+        instance_id=item.id,
         values=values,
     )
 
@@ -71,7 +71,7 @@ async def test_update_success_with_invalid_version() -> None:
 
     assert await repositories.update(
         model_class=SampleOCCItem,
-        id=item.id,
+        instance_id=item.id,
         current_version=item.version - 1,
         values=values,
     )
@@ -91,7 +91,7 @@ async def test_update_success_with_protected_attrs() -> None:
 
     assert await repositories.update(
         model_class=SampleOCCItem,
-        id=item.id,
+        instance_id=item.id,
         current_version=item.version,
         values=values,
         protected_attrs=["description"],
@@ -110,7 +110,7 @@ async def test_update_error_without_changes() -> None:
 
     assert not await repositories.update(
         model_class=SampleOCCItem,
-        id=item.id,
+        instance_id=item.id,
         current_version=item.version,
         values=values,
     )
@@ -129,7 +129,7 @@ async def test_update_error_without_version_when_is_needed() -> None:
 
     assert not await repositories.update(
         model_class=SampleOCCItem,
-        id=item.id,
+        instance_id=item.id,
         values=values,
         protected_attrs=["name"],
     )
@@ -148,7 +148,7 @@ async def test_update_error_with_protected_attrs_and_worng_version() -> None:
 
     assert not await repositories.update(
         model_class=SampleOCCItem,
-        id=item.id,
+        instance_id=item.id,
         values=values,
         current_version=item.version + 1,
         protected_attrs=["name"],
@@ -174,14 +174,14 @@ async def test_update_error_concurrency_example() -> None:
 
     assert await repositories.update(
         model_class=SampleOCCItem,
-        id=item_a.id,
+        instance_id=item_a.id,
         values=values_a,
         current_version=item_a.version,
         protected_attrs=["name"],
     )
     assert not await repositories.update(
         model_class=SampleOCCItem,
-        id=item_b.id,
+        instance_id=item_b.id,
         values=values_b,
         current_version=item_b.version,
         protected_attrs=["name"],
