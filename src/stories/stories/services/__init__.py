@@ -113,7 +113,16 @@ async def list_stories_for_workflow(
 ) -> list[StorySummarySerializer]:
     if order_by is None:
         order_by = ["order"]
-    keys = ["ref", "title", "workflow_id", "project_id", "status_id", "version"]
+    keys = [
+        "ref",
+        "title",
+        "workflow_id",
+        "project_id",
+        "status_id",
+        "version",
+        "blocked",
+        "modified_at",
+    ]
     annotations = {
         "assignee_ids": ASSIGNEE_IDS_ANNOTATION,
         "tag_ids": TAG_IDS_ANNOTATION,
@@ -185,6 +194,7 @@ async def get_story_detail(
         workflow=story.workflow,
         created_by=story.created_by,
         created_at=story.created_at,
+        modified_at=story.modified_at,
         version=story.version,
         assignee_ids=story.assignee_ids,
         tag_ids=story.tag_ids,
@@ -193,6 +203,8 @@ async def get_story_detail(
         title_updated_by=story.title_updated_by,
         title_updated_at=story.title_updated_at,
         total_comments=total_not_deleted_comments,
+        blocked=story.blocked,
+        blocked_reason=story.blocked_reason,
     )
 
 
@@ -231,7 +243,7 @@ async def update_story(
 
     # Update story
     if not await stories_repositories.update_story(
-        id=story.id,
+        story_id=story.id,
         current_version=current_version,
         values=update_values,
     ):
@@ -554,6 +566,11 @@ async def append_story_description_update(
             )
             count = await stories_repositories.count_story_description_updates(
                 story_id=story.id
+            )
+            await stories_repositories.update_story(
+                story_id=story.id,
+                current_version=story.version,
+                values={"modified_at": True},
             )
             if count > settings.EVENTS_COLLABORATION_COMPACTION_THRESHOLD:
                 await transaction_on_commit_async(defer_compaction)()

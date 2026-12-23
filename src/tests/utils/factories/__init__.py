@@ -118,4 +118,5 @@ from .import_export import (  # noqa
     ProjectImportationFactory,
     build_project_importation,
     create_project_importation,
+    build_taiga_user_story,
 )

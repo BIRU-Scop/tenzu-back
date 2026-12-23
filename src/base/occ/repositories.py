@@ -27,7 +27,7 @@ from base.db.models import BaseDBModel
 
 async def update(
     model_class: Type[BaseDBModel],
-    id: UUID,
+    instance_id: UUID,
     values: dict[str, Any] = {},
     current_version: int | None = None,
     protected_attrs: list[str] = [],
@@ -40,9 +40,9 @@ async def update(
 
     # check the version if any of the protected attributes are updated
     if set(protected_attrs).intersection(set(updates.keys())):
-        qs = model_class.objects.filter(id=id, version=current_version)
+        qs = model_class.objects.filter(id=instance_id, version=current_version)
     else:
-        qs = model_class.objects.filter(id=id)
+        qs = model_class.objects.filter(id=instance_id)
 
     num_updates = await qs.aupdate(**updates)
 

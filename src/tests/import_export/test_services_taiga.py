@@ -918,23 +918,16 @@ async def test_do_import_taiga_stories(caplog):
     taiga_import = FullTaigaProjectImport.model_construct(
         user_stories=[
             _TaigaUserStory.model_construct(status=None, ref=1, subject="Test invalid"),
-            _TaigaUserStory.model_construct(
+            f.build_taiga_user_story(
                 assigned_to="1user@tenzu.test",
                 assigned_users=["1user@tenzu.test", "2user@tenzu.test"],
                 owner="1user@tenzu.test",
-                subject="Test title1",
-                description="",
-                swimlane=None,
                 status=workflows[0].statuses.all()[1].name,
-                kanban_order=1,
                 created_date=now,
-                modified_date=None,
-                version=1,
-                attachments=[],
-                history=[],
+                modified_date=now,
                 tags=["test"],
             ),
-            _TaigaUserStory.model_construct(
+            f.build_taiga_user_story(
                 assigned_to="1user@tenzu.test",
                 assigned_users=[
                     "2user@tenzu.test",
@@ -944,15 +937,14 @@ async def test_do_import_taiga_stories(caplog):
                 owner=project_importation.created_by.email,
                 subject="Test title2",
                 description="*text* \nIn **markdown**\n#Title\n- and\n- a\n- list\n",
-                swimlane=None,
                 status=workflows[0].statuses.all()[1].name,
-                kanban_order=10,
                 created_date=now,
-                modified_date=None,
+                kanban_order=10,
                 version=3,
                 attachments=[taiga_attachment],
                 history=[event],
-                tags=None,
+                is_blocked=True,
+                blocked_note="stuck",
             ),
         ]
     )
@@ -1002,7 +994,10 @@ async def test_do_import_taiga_stories(caplog):
             created_by_id=None,
             order=1,
             created_at=now,
+            modified_at=now,
             version=1,
+            blocked=False,
+            blocked_reason="",
         ).items()
     )
     assert all(
@@ -1016,7 +1011,10 @@ async def test_do_import_taiga_stories(caplog):
             created_by_id=project_importation.created_by_id,
             order=10,
             created_at=now,
+            modified_at=None,
             version=3,
+            blocked=True,
+            blocked_reason="stuck",
         ).items()
     )
     assert len(fake_bulk_create_all.await_args.kwargs["documents_to_create"]) == 1
@@ -1068,23 +1066,13 @@ async def test_do_import_taiga_stories_multibatches():
     now = aware_utcnow()
     taiga_import = FullTaigaProjectImport.model_construct(
         user_stories=[
-            _TaigaUserStory.model_construct(
+            f.build_taiga_user_story(
                 assigned_to="1user@tenzu.test",
                 assigned_users=["1user@tenzu.test", "2user@tenzu.test"],
                 owner="1user@tenzu.test",
-                subject="Test title1",
-                description="",
-                swimlane=None,
                 status=workflows[0].statuses.all()[1].name,
-                kanban_order=1,
-                created_date=now,
-                modified_date=None,
-                version=1,
-                attachments=[],
-                history=[],
-                tags=[],
             ),
-            _TaigaUserStory.model_construct(
+            f.build_taiga_user_story(
                 assigned_to="1user@tenzu.test",
                 assigned_users=[
                     "1user@tenzu.test",
@@ -1094,15 +1082,9 @@ async def test_do_import_taiga_stories_multibatches():
                 owner=project_importation.created_by.email,
                 subject="Test title2",
                 description="*text* \nIn **markdown**\n#Title\n- and\n- a\n- list\n",
-                swimlane=None,
                 status=workflows[0].statuses.all()[1].name,
                 kanban_order=10,
-                created_date=now,
-                modified_date=None,
                 version=3,
-                attachments=[],
-                history=[],
-                tags=None,
             ),
         ]
     )
@@ -1207,7 +1189,7 @@ async def test_do_import_taiga_single_story():
             "deleted_comments": [],
         }
     )
-    taiga_story = _TaigaUserStory.model_construct(
+    taiga_story = f.build_taiga_user_story(
         assigned_to="1user@tenzu.test",
         assigned_users=[
             "2user@tenzu.test",
@@ -1215,13 +1197,6 @@ async def test_do_import_taiga_single_story():
             project_importation.created_by.email,
         ],
         owner="1user@tenzu.test",
-        subject="Test title1",
-        description="",
-        swimlane=None,
-        status="Status name",
-        kanban_order=10,
-        created_date=now,
-        modified_date=None,
         version=3,
         attachments=attachments,
         history=events,
@@ -1304,25 +1279,6 @@ async def test_do_import_taiga_single_story():
     assert all(event.tenzu_id is not None for event in events[1:])
 
 
-def build_taiga_story_without_relations(description: str) -> _TaigaUserStory:
-    return _TaigaUserStory.model_construct(
-        assigned_to=None,
-        assigned_users=[],
-        owner=None,
-        subject="Test title1",
-        description=description,
-        swimlane=None,
-        status="Status name",
-        kanban_order=10,
-        created_date=aware_utcnow(),
-        modified_date=None,
-        version=1,
-        attachments=[],
-        history=[],
-        tags=[],
-    )
-
-
 async def import_single_story(
     taiga_story: _TaigaUserStory, binary_data: bytes
 ) -> list[StoryDescriptionDocument]:
@@ -1360,7 +1316,7 @@ async def test_an_imported_story_with_a_description_gets_a_checkpoint():
     (description,) = make_text_updates("Some text")
 
     documents_to_create = await import_single_story(
-        build_taiga_story_without_relations(description="Some text"),
+        f.build_taiga_user_story(description="Some text"),
         binary_data=description,
     )
 
@@ -1372,7 +1328,7 @@ async def test_an_imported_story_with_a_description_gets_a_checkpoint():
 
 async def test_an_imported_story_without_a_description_gets_no_checkpoint():
     documents_to_create = await import_single_story(
-        build_taiga_story_without_relations(description=""), binary_data=b""
+        f.build_taiga_user_story(description=""), binary_data=b""
     )
 
     assert documents_to_create == []
@@ -1396,21 +1352,8 @@ async def test_do_import_taiga_single_story_no_external_owner():
             "deleted_comments": [],
         }
     )
-    story = _TaigaUserStory.model_construct(
-        assigned_to=None,
-        assigned_users=[],
+    story = f.build_taiga_user_story(
         owner=project_importation.created_by.email,
-        subject="Test title1",
-        description="",
-        swimlane=None,
-        status="Status name",
-        kanban_order=10,
-        created_date=now,
-        modified_date=None,
-        version=3,
-        attachments=[],
-        history=[],
-        tags=[],
     )
     with patch_db_transaction():
         await do_import_taiga_single_story(

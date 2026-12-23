@@ -20,7 +20,7 @@
 from typing import Any, List, Literal, Self
 
 from pydantic import Field, StringConstraints, field_validator, model_validator
-from pydantic.types import PositiveInt
+from pydantic.types import PositiveInt, constr
 from typing_extensions import Annotated
 
 from commons.validators import B64UUID, BaseValidatorSchema
@@ -37,9 +37,11 @@ class CreateStoryValidator(BaseValidatorSchema):
 
 class UpdateStoryValidator(BaseValidatorSchema):
     version: PositiveInt
-    title: Title | None = None
+    title: Title = ""
     status_id: B64UUID | None = None
     workflow_id: B64UUID | None = None
+    blocked: bool = False
+    blocked_reason: constr(strip_whitespace=True, max_length=1000) = ""
 
     @model_validator(mode="after")
     def status_or_workflow(self) -> Self:

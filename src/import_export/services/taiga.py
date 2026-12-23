@@ -722,7 +722,10 @@ async def do_import_taiga_single_story(
         created_by=creator,
         order=taiga_story.kanban_order,
         created_at=taiga_story.created_date,
+        modified_at=taiga_story.modified_date,
         version=taiga_story.version,
+        blocked=taiga_story.is_blocked,
+        blocked_reason=taiga_story.blocked_note,
     )
 
     if taiga_story.owner is not None and story.created_by is None:

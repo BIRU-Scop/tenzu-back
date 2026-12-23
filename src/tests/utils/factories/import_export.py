@@ -20,6 +20,8 @@
 from asgiref.sync import sync_to_async
 
 from import_export.models import ImportationStatus, ProjectImportationType
+from import_export.serializers.taiga import _TaigaUserStory
+from ninja_jwt.utils import aware_utcnow
 
 from .base import Factory, factory
 
@@ -53,3 +55,29 @@ def create_project_importation(**kwargs):
 
 def build_project_importation(**kwargs):
     return ProjectImportationFactory.build(**kwargs)
+
+
+def build_taiga_user_story(**kwargs) -> _TaigaUserStory:
+    return _TaigaUserStory.model_construct(
+        **{
+            **dict(
+                assigned_to=None,
+                assigned_users=[],
+                owner=None,
+                subject="Test title1",
+                description="",
+                swimlane=None,
+                status="Status name",
+                kanban_order=1,
+                created_date=aware_utcnow(),
+                modified_date=None,
+                version=1,
+                attachments=[],
+                history=[],
+                tags=[],
+                is_blocked=False,
+                blocked_note="",
+            ),
+            **kwargs,
+        }
+    )

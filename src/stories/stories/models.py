@@ -25,6 +25,7 @@ from base.db.models import BaseDBManager, BaseDBModel
 from base.db.models.mixins import (
     CreatedAtMetaInfoMixin,
     CreatedMetaInfoMixin,
+    ModifiedAtMetaInfoMixin,
     TitleUpdatedMetaInfoMixin,
 )
 from base.occ.models import VersionedMixin
@@ -39,6 +40,7 @@ class Story(
     VersionedMixin,
     OrderedMixin,
     CreatedMetaInfoMixin,
+    ModifiedAtMetaInfoMixin,
     TitleUpdatedMetaInfoMixin,
     RelatedAttachmentsMixin,
     RelatedCommentsMixin,
@@ -84,6 +86,8 @@ class Story(
         through_fields=("story", "tag"),
         verbose_name="tags",
     )
+    blocked = models.BooleanField(null=False, blank=True, default=False)
+    blocked_reason = models.TextField(null=False, blank=True, default="")
 
     class Meta:
         verbose_name = "story"

@@ -32,6 +32,7 @@ from psycopg import errors as pg_errors
 from base.occ import repositories as occ_repositories
 from base.repositories import neighbors as neighbors_repositories
 from base.repositories.neighbors import Neighbor
+from ninja_jwt.utils import aware_utcnow
 from projects.references import get_multiple_new_project_reference_ids
 from stories.stories.models import (
     Story,
@@ -191,11 +192,13 @@ PROTECTED_ATTRS_ON_UPDATE: Final[list[str]] = [
 
 
 async def update_story(
-    id: UUID, current_version: int | None = None, values: dict[str, Any] = {}
+    story_id: UUID, current_version: int | None = None, values: dict[str, Any] = {}
 ) -> bool:
+    if values:
+        values["modified_at"] = aware_utcnow()
     return await occ_repositories.update(
         model_class=Story,
-        id=id,
+        instance_id=story_id,
         current_version=current_version,
         values=values,
         protected_attrs=PROTECTED_ATTRS_ON_UPDATE,

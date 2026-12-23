@@ -36,6 +36,8 @@ class StorySummarySerializer(StoryNestedSerializer):
     version: int
     assignee_ids: list[UUIDB64]
     tag_ids: list[UUIDB64]
+    blocked: bool
+    modified_at: datetime | None
 
 
 class StoryDetailSerializer(StorySummarySerializer):
@@ -48,6 +50,7 @@ class StoryDetailSerializer(StorySummarySerializer):
     title_updated_by: UserNestedSerializer | None = None
     title_updated_at: datetime | None = None
     total_comments: int
+    blocked_reason: str
 
 
 class ReorderSerializer(BaseSchema):
