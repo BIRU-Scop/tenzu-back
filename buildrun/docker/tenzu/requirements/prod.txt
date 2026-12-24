@@ -12,7 +12,7 @@ argon2-cffi==25.1.0
     # via django
 argon2-cffi-bindings==26.2.0
     # via argon2-cffi
-asgiref==3.13.0
+asgiref==3.14.0
     # via
     #   channels
     #   channels-redis
@@ -28,13 +28,13 @@ attrs==26.1.0
     #   procrastinate
     #   service-identity
     #   twisted
-autobahn==26.11.2
+autobahn==26.12.1
     # via daphne
 automat==25.4.16
     # via twisted
-boto3==1.44.20
+boto3==1.45.8
     # via django-storages
-botocore==1.44.20
+botocore==1.45.8
     # via
     #   boto3
     #   s3transfer
@@ -67,7 +67,7 @@ click==8.5.1
     #   uvicorn
 constantly==23.10.4
     # via twisted
-croniter==7.0.0
+croniter==8.0.1
     # via procrastinate
 cryptography==51.0.1
     # via
@@ -98,7 +98,7 @@ django==6.1.4
     #   easy-thumbnails
     #   martor
     #   procrastinate
-django-allauth==65.23.1
+django-allauth==65.23.3
     # via -r requirements/commons.in
 django-auth-ldap==5.4.0
     # via -r requirements/commons.in
@@ -122,7 +122,7 @@ easy-thumbnails==2.10.1
     # via -r requirements/commons.in
 email-validator==2.4.0
     # via pydantic
-faker==40.69.0
+faker==40.83.0
     # via -r requirements/commons.in
 granian==2.8.10
     # via -r requirements/commons.in
@@ -140,7 +140,7 @@ hyperlink==21.0.0
     # via
     #   autobahn
     #   twisted
-idna==3.21
+idna==3.22
     # via
     #   anyio
     #   email-validator
@@ -162,7 +162,7 @@ lxml==6.2.1
     #   xmlsec
 markdown==3.11.4
     # via martor
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
     # via rich
 martor==1.9.2
     # via -r requirements/commons.in
@@ -189,13 +189,13 @@ pillow==13.0.0
     #   svglib
 procrastinate==3.12.0
     # via -r requirements/commons.in
-psycopg==3.3.9
+psycopg==3.3.11
     # via
     #   -r requirements/commons.in
     #   procrastinate
-psycopg-c==3.3.9
+psycopg-c==3.3.11
     # via psycopg
-psycopg-pool==3.3.3
+psycopg-pool==3.3.4
     # via psycopg
 pyasn1==0.6.5
     # via
@@ -216,7 +216,7 @@ pydantic-core==2.50.5
     # via pydantic
 pydantic-settings==2.16.4
     # via -r requirements/commons.in
-pygments==2.21.0
+pygments==2.21.1
     # via rich
 pyjwt==2.15.1
     # via
@@ -224,7 +224,7 @@ pyjwt==2.15.1
     #   django-allauth
 pyopenssl==26.5.1
     # via twisted
-python-dateutil==2.9.0.post0
+python-dateutil==4.0.0
     # via
     #   botocore
     #   croniter
@@ -243,13 +243,13 @@ python3-openid==3.2.0
     # via django-allauth
 python3-saml==1.16.0
     # via django-allauth
-pyyaml==6.0.4
+pyyaml==6.0.5
     # via uvicorn
-redis==8.2.0
+redis==8.2.1
     # via
     #   -r requirements/commons.in
     #   channels-redis
-reportlab==5.1.3
+reportlab==5.2.0
     # via
     #   easy-thumbnails
     #   svglib
@@ -259,19 +259,17 @@ requests==2.34.2
     #   martor
 rich==15.0.0
     # via -r requirements/commons.in
-s3transfer==0.19.3
+s3transfer==0.19.5
     # via boto3
-sentry-sdk==3.0.2
+sentry-sdk==3.1.0
     # via -r requirements/commons.in
 servestatic==4.5.1
     # via -r requirements/commons.in
 service-identity==26.1.0
     # via twisted
-six==1.17.0
-    # via python-dateutil
 sqlparse==0.6.1
     # via django
-svglib==2.5.0
+svglib==2.6.0
     # via easy-thumbnails
 text-unidecode==1.3
     # via python-slugify
@@ -281,11 +279,11 @@ tinycss2==1.5.1
     #   svglib
 twisted==26.10.0
     # via daphne
-txaio==26.11.1
+txaio==26.12.1
     # via autobahn
-types-channels==4.3.0.20261204
+types-channels==4.3.0.20261223
     # via channels
-types-pyyaml==6.0.12.20261206
+types-pyyaml==6.0.12.20261223
     # via django-stubs
 typing-extensions==4.16.0
     # via
@@ -307,21 +305,22 @@ tzdata==2026.6
     # via
     #   martor
     #   procrastinate
+    #   python-dateutil
 ujson==6.1.0
     # via autobahn
-urllib3==2.8.0
+urllib3==2.8.1
     # via
     #   botocore
     #   martor
     #   requests
     #   sentry-sdk
-uvicorn==0.56.0
+uvicorn==0.58.0
     # via
     #   -r requirements/commons.in
     #   uvicorn-worker
 uvicorn-worker==0.4.0
     # via -r requirements/commons.in
-uvloop==0.23.0
+uvloop==0.24.0
     # via
     #   -r requirements/commons.in
     #   uvicorn
